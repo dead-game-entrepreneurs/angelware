@@ -80,11 +80,15 @@ on a new host, as the deploy user (in the `docker` group):
 1. Create the layout: `mkdir -m 700 -p ~/angelware-service/{releases,shared/configs,bin,backups}`.
 2. Write `shared/.env` (mode 0600, from `.env.example`), the game JSON in
    `shared/configs/`, and `shared/compose.local.yaml` (at least `services: {}`).
+   The server runs as UID 65534, so `shared/configs` must be mode 0755 and the
+   JSON 0644; with 0700 it exits with `permission denied` and never becomes
+   healthy.
    Touch `shared/beta` for the beta capture service and debug log rotation.
 3. Install `bin/angelware` as above.
 4. Install `deploy/angelware-deploy` as root-owned `/usr/local/sbin/angelware-deploy`.
 5. Deploy the first revision once by hand with the manual command below, so that
-   `current` exists.
+   `current` exists: a failed deployment rolls back to `current`, and the first
+   one has none.
 6. Add a dedicated ed25519 key to the deploy user's `authorized_keys` as
    `restrict,command="/usr/local/sbin/angelware-deploy" <key>`, and set the
    `production` environment secrets `ANGELWARE_DEPLOY_KEY` (the private key),
