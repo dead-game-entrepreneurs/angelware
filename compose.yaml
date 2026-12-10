@@ -84,24 +84,28 @@ services:
     environment:
       ANGELWARE_DATABASE_URL: *database-url
     # Moves the URL's percent-encoded password into PGPASSWORD, out of every client's arguments;
-    # a password in the query string is refused rather than passed on.
+    # a password in the query is refused. Splits the URL as Go's net/url (and so pgx) does.
     entrypoint:
       - bash
       - -euc
       - |
         url=$$ANGELWARE_DATABASE_URL rest=$${ANGELWARE_DATABASE_URL#*://}
         unset ANGELWARE_DATABASE_URL
-        query=$${rest##*@} query=$${query#*\?}
-        if [[ $${rest##*@} == *\?* && "&$${query,,}" == *'&password='* ]]; then
+        s=$${rest%%#*} query=
+        [[ $$s == *\?* ]] && query=$${s#*\?}
+        authority=$${s%%\?*} authority=$${authority%%/*}
+        if [[ "&$${query,,}" == *'&password='* ]]; then
           echo 'pg-client: put the password before the @ in ANGELWARE_DATABASE_URL' >&2
           exit 2
         fi
-        if [[ $$rest == *@* && $${rest%%@*} == *:* ]]; then
-          auth=$${rest%%@*} pw=$${auth#*:}
+        userinfo=
+        [[ $$authority == *@* ]] && userinfo=$${authority%@*}
+        if [[ $$userinfo == *:* ]]; then
+          pw=$${userinfo#*:}
           pw=$${pw//\\/\\\\}
           PGPASSWORD="$$(printf '%b.' "$${pw//%/\\x}")"
           export PGPASSWORD=$${PGPASSWORD%.}
-          url=$${url%%://*}://$${auth%%:*}@$${rest#*@}
+          url=$${url%%://*}://$${userinfo%%:*}@$${rest#"$$userinfo"@}
         fi
         export PGURL=$$url
         exec "$$@"
