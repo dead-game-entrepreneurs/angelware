@@ -255,7 +255,7 @@ func (s *Service) push(c *service.Conn, m storage.Message) {
 	}
 	payload := bitbuf.NewWriter(true).Fields(fields).Bytes()
 	if !c.TrySend(service.MsgPush, payload) {
-		c.Log().Warn("push dropped: client queue full", "type", m.Type)
+		c.Log().Warn("push dropped", "reason", "client queue full", "type", m.Type)
 	}
 }
 
@@ -268,7 +268,7 @@ func (s *Service) Notify(ctx context.Context, m storage.Message) {
 	m.Shared = Shared(m.Type)
 	id, err := s.rt.Store.Enqueue(ctx, m)
 	if err != nil {
-		s.rt.Log.Error("queue message", "err", err, "type", m.Type, "to", fmt.Sprintf("%016x", m.To))
+		s.rt.Log.Error("queue message", "err", err, "type", m.Type, "to_id", fmt.Sprintf("%016x", m.To))
 		return
 	}
 	m.ID = id
@@ -284,8 +284,8 @@ func (s *Service) Notify(ctx context.Context, m storage.Message) {
 	for _, c := range recipients {
 		c.Push(m)
 	}
-	s.rt.Log.Info("message queued", "type", m.Type, "from", fmt.Sprintf("%016x", m.From),
-		"to", fmt.Sprintf("%016x", m.To), "online", len(recipients) > 0)
+	s.rt.Log.Info("message queued", "type", m.Type, "from_id", fmt.Sprintf("%016x", m.From),
+		"to_id", fmt.Sprintf("%016x", m.To), "online", len(recipients) > 0)
 }
 
 // Clear resolves pending notifications of one type from one sender.

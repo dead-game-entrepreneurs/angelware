@@ -56,7 +56,6 @@ type Application interface {
 type Gateway struct {
 	Sessions     *Sessions
 	Applications map[string]Application
-	Log          *slog.Logger
 }
 
 // link is one client's gateway connection.
@@ -93,20 +92,21 @@ type Task struct {
 	SignedStatus           bool // application-selected I32 result code; default U32
 }
 
-// Serve runs a gateway connection that opened with hello.
-func (g *Gateway) Serve(ctx context.Context, nc net.Conn, r *bufio.Reader, hello frame.Frame) {
-	c := &link{gw: g, conn: nc, log: g.Log.With("peer", nc.RemoteAddr().String()),
+// Serve runs a gateway connection that opened with hello; log is the
+// connection's logger. It returns why the connection ended.
+func (g *Gateway) Serve(ctx context.Context, nc net.Conn, r *bufio.Reader, hello frame.Frame, log *slog.Logger) string {
+	c := &link{gw: g, conn: nc, log: log,
 		out: make(chan outbound, outQueue), done: make(chan struct{}), protocol: hello.Protocol}
 	go c.writer()
 	defer close(c.done)
 	if err := c.hello(hello); err != nil {
 		c.log.Warn("gateway hello rejected", "err", err)
-		return
+		return "hello rejected"
 	}
 	app, ok := g.Applications[c.sess.Game]
 	if !ok {
 		c.log.Warn("game not enabled", "game", c.sess.Game)
-		return
+		return "game not enabled"
 	}
 	// The ticket travels in the clear, so the title's runtime (presence,
 	// pushes) opens only after a task decrypts and verifies under the key.
@@ -119,8 +119,7 @@ func (g *Gateway) Serve(ctx context.Context, nc net.Conn, r *bufio.Reader, hello
 	for {
 		f, err := c.protocol.Read(r)
 		if err != nil {
-			c.log.Info("gateway closed", "err", err)
-			return
+			return CloseReason(err)
 		}
 		if err := c.handle(ctx, f); err != nil {
 			c.log.Warn("gateway frame dropped", "err", err)
@@ -144,7 +143,7 @@ func (c *link) hello(f frame.Frame) error {
 		return fmt.Errorf("unknown or expired ticket")
 	}
 	c.sess, c.ticket = sess, bytes.Clone(ticket)
-	c.log = c.log.With("user", fmt.Sprintf("%016x", sess.UserID), "name", sess.Name, "game", sess.Game)
+	c.log = c.log.With("game", sess.Game, "user", sess.Name, "user_id", fmt.Sprintf("%016x", sess.UserID))
 	c.log.Info("gateway connected")
 	return nil
 }
@@ -203,7 +202,7 @@ func (c *link) handle(ctx context.Context, f frame.Frame) error {
 		return fmt.Errorf("task header: %w", err)
 	}
 	c.log.Debug("task", "service", t.Service, "task", t.ID, "slot", t.Slot, "seq", t.Seq,
-		"payload", fmt.Sprintf("%x", payload))
+		"bytes", len(payload))
 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()

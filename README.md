@@ -363,7 +363,7 @@ All set in `.env`:
 | `ANGELWARE_DIRECT_WINDOW` | `1.0` | Seconds `adaptive` lets a direct connection try before offering the relay |
 | `ANGELWARE_PG_PORT` | `55433` | Local-only port PostgreSQL is published on |
 | `ANGELWARE_AUTH_MODE` | `verify` | `verify` checks passwords. `open` lets anyone log in as any name |
-| `ANGELWARE_LOG_LEVEL` | `info` | `debug` logs every lobby request |
+| `ANGELWARE_LOG_LEVEL` | `info` | `debug` logs every lobby request (sizes and timing, never contents); see [logging](docs/logging.md) |
 
 ### Connection modes
 

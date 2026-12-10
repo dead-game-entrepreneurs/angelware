@@ -95,19 +95,20 @@ type Service struct {
 	ObserveLogin func(net.Addr, uint32)
 }
 
-// Serve answers requests on one auth connection, starting with first.
-func (s *Service) Serve(ctx context.Context, conn net.Conn, r *bufio.Reader, first frame.Frame) {
-	log := s.Log.With("peer", conn.RemoteAddr().String())
+// Serve answers requests on one auth connection, starting with first. log is
+// the connection's logger; Serve returns why the connection ended.
+func (s *Service) Serve(ctx context.Context, conn net.Conn, r *bufio.Reader, first frame.Frame, log *slog.Logger) string {
+	log = log.With("game", s.Game)
 	for f := first; ; {
 		started := time.Now()
 		if f.KeepAlive {
 			if _, err := conn.Write(make([]byte, s.Protocol.HeaderSize())); err != nil {
-				return
+				return "write failed"
 			}
 		} else if reply, err := s.handle(ctx, log, f); err != nil {
 			log.Warn("auth request failed", "type", f.Type, "err", err,
 				"elapsed_ms", float64(time.Since(started).Microseconds())/1000)
-			return
+			return "auth request failed"
 		} else {
 			if s.ObserveLogin != nil && (f.Type == reqAuthAccount || f.Type == reqAuthGuest) && !f.Encrypted && len(reply.Payload) > 0 {
 				response, rerr := bitbuf.NewReader(reply.Payload)
@@ -126,12 +127,12 @@ func (s *Service) Serve(ctx context.Context, conn net.Conn, r *bufio.Reader, fir
 				"elapsed_ms", float64(time.Since(started).Microseconds())/1000,
 				"write_ms", float64(time.Since(writeStarted).Microseconds())/1000, "err", err)
 			if err != nil {
-				return
+				return "write failed"
 			}
 		}
 		var err error
 		if f, err = s.Protocol.Read(r); err != nil {
-			return
+			return service.CloseReason(err)
 		}
 	}
 }
@@ -167,7 +168,7 @@ func (s *Service) handle(ctx context.Context, log *slog.Logger, f frame.Frame) (
 			return frame.Frame{}, errors.New("invalid anonymous login payload")
 		}
 		sess, ticket := s.Sessions.IssueGuest(s.Game, s.TitleID, s.Protocol)
-		log.Info("guest login", "user", fmt.Sprintf("%016x", sess.UserID))
+		log.Info("guest login", "user_id", fmt.Sprintf("%016x", sess.UserID))
 		w := bitbuf.NewWriter(false).U32(statusOK).U32(0)
 		return frame.Frame{Type: replyTicketPlain, Payload: w.Raw(ticketBlock(s.TitleID, sess.UserID, sess.Name, sess.Key)).Raw(ticket).Bytes()}, nil
 	case reqCreateAccount:
@@ -181,7 +182,7 @@ func (s *Service) handle(ctx context.Context, log *slog.Logger, f frame.Frame) (
 	case reqChangePassword, reqDeleteAccount:
 		return s.accountChange(ctx, log, f.Type, seed, r)
 	default:
-		log.Info("auth request not implemented, answering OK", "type", f.Type, "seed", seed)
+		log.Info("auth request not implemented", "type", f.Type, "seed", seed)
 		return status(f.Type+1, statusOK), nil
 	}
 }
@@ -221,12 +222,12 @@ func (s *Service) createAccount(ctx context.Context, log *slog.Logger, seed uint
 	}
 	switch err := s.Store.CreateAccount(ctx, acct); {
 	case errors.Is(err, storage.ErrExists):
-		log.Info("signup for existing name", "name", acct.Name, "status", statusUsernameExists)
+		log.Info("account refused", "reason", "name exists", "user", acct.Name, "status", statusUsernameExists)
 		return reply(statusUsernameExists)
 	case err != nil:
 		return frame.Frame{}, err
 	}
-	log.Info("account created", "name", acct.Name, "user", fmt.Sprintf("%016x", acct.UserID))
+	log.Info("account created", "user", acct.Name, "user_id", fmt.Sprintf("%016x", acct.UserID))
 	return reply(statusOK)
 }
 
@@ -250,7 +251,7 @@ func (s *Service) accountChange(ctx context.Context, log *slog.Logger, msgType u
 	loginID := binary.LittleEndian.Uint64(raw)
 	acct, err := s.Store.Account(ctx, loginID)
 	if err != nil {
-		log.Info("account change for unknown account", "type", msgType, "user", fmt.Sprintf("%016x", loginID))
+		log.Info("account change refused", "reason", "unknown account", "type", msgType, "user_id", fmt.Sprintf("%016x", loginID))
 		return reply(statusFailed)
 	}
 	userID := acct.UserID
@@ -260,19 +261,19 @@ func (s *Service) accountChange(ctx context.Context, log *slog.Logger, msgType u
 	unlock := s.Sessions.LockUser(userID)
 	defer unlock()
 	if acct, err = s.Store.Account(ctx, loginID); err != nil || acct.UserID != userID {
-		log.Info("account changed during account change", "type", msgType, "user", fmt.Sprintf("%016x", loginID))
+		log.Info("account change refused", "reason", "account changed", "type", msgType, "user_id", fmt.Sprintf("%016x", loginID))
 		return reply(statusFailed)
 	}
 	block, err := dwcrypto.Decrypt(acct.PasswordTiger, dwcrypto.SeedIV(seed), enc)
 	if err != nil || !bytes.Equal(block[:4], ticketMagic) {
-		log.Info("account change with wrong password", "type", msgType, "name", acct.Name)
+		log.Info("account change refused", "reason", "wrong password", "type", msgType, "user", acct.Name)
 		return reply(statusFailed)
 	}
 	if msgType == reqChangePassword {
 		if err := s.Store.SetPassword(ctx, userID, bytes.Clone(block[4:28])); err != nil {
 			return frame.Frame{}, err
 		}
-		log.Info("password changed", "name", acct.Name)
+		log.Info("password changed", "user", acct.Name)
 		return reply(statusOK)
 	}
 	if err := s.Store.DeleteAccount(ctx, userID); err != nil {
@@ -284,7 +285,7 @@ func (s *Service) accountChange(ctx context.Context, log *slog.Logger, msgType u
 	if s.Presence != nil {
 		closed = s.Presence.Disconnect(userID)
 	}
-	log.Info("account deleted", "name", acct.Name, "user", fmt.Sprintf("%016x", userID),
+	log.Info("account deleted", "user", acct.Name, "user_id", fmt.Sprintf("%016x", userID),
 		"tickets_revoked", tickets, "connections_closed", closed)
 	return reply(statusOK)
 }
@@ -309,7 +310,7 @@ func (s *Service) login(ctx context.Context, log *slog.Logger, loginID uint64) (
 		acct, err = s.Store.Account(ctx, loginID)
 		if err == nil && acct.UserID != locked {
 			// The login id moved to another account meanwhile; that one is not locked.
-			log.Info("login id changed account during login", "user", fmt.Sprintf("%016x", loginID))
+			log.Info("login rejected", "reason", "login id moved", "user_id", fmt.Sprintf("%016x", loginID))
 			return status(replyTicketKeyed, statusBadAccount), nil
 		}
 	}
@@ -318,7 +319,7 @@ func (s *Service) login(ctx context.Context, log *slog.Logger, loginID uint64) (
 		name, key, userID = acct.Name, acct.PasswordTiger, acct.UserID
 	case errors.Is(err, storage.ErrNotFound) && s.Mode == Open:
 	case errors.Is(err, storage.ErrNotFound):
-		log.Info("login for unknown account", "user", fmt.Sprintf("%016x", loginID))
+		log.Info("login rejected", "reason", "unknown account", "user_id", fmt.Sprintf("%016x", loginID))
 		return status(replyTicketKeyed, statusBadAccount), nil
 	default:
 		return frame.Frame{}, err
@@ -345,11 +346,11 @@ func (s *Service) login(ctx context.Context, log *slog.Logger, loginID uint64) (
 			log.Warn("record login time", "err", err)
 		}
 	}
-	attrs := []any{"user", fmt.Sprintf("%016x", userID), "name", name, "mode", s.Mode}
+	attrs := []any{"user", name, "user_id", fmt.Sprintf("%016x", userID), "mode", s.Mode}
 	if userID != loginID {
 		attrs = append(attrs, "login_id", fmt.Sprintf("%016x", loginID))
 	}
-	log.Info("login", attrs...)
+	log.Info("login accepted", attrs...)
 	return frame.Frame{Type: msgType, Payload: w.Raw(block).Raw(ticket).Bytes()}, nil
 }
 

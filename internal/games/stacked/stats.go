@@ -30,7 +30,7 @@ func Stats() service.Handler {
 		}
 		row, err := decodeStats(f)
 		if err != nil {
-			c.Log().Warn("invalid Stacked stats write", "err", err)
+			c.Log().Warn("invalid stats write", "err", err)
 			return service.ErrorReply(t, 1)
 		}
 		// bdStatsInfo::serialize uses INT64_MAX for an unchanged rating.
@@ -46,10 +46,10 @@ func Stats() service.Handler {
 			}
 		}
 		if err := c.Store().WriteStats(ctx, c.UserID(), row); err != nil {
-			c.Log().Error("save Stacked stats", "err", err)
+			c.Log().Error("save stats", "err", err)
 			return service.ErrorReply(t, 1)
 		}
-		c.Log().Debug("Stacked stats written", "board", row.Board, "columns", len(f)-3)
+		c.Log().Debug("stats written", "board", row.Board, "columns", len(f)-3)
 		return service.Reply(t, nil)
 	}
 }

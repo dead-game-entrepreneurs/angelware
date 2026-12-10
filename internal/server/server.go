@@ -8,11 +8,14 @@ package server
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -55,7 +58,7 @@ func (s *TCP) Serve(ctx context.Context, ln net.Listener) error {
 			if errors.Is(err, net.ErrClosed) {
 				return err
 			}
-			s.Log.Warn("accept", "err", err)
+			s.Log.Warn("accept failed", "err", err)
 			continue
 		}
 		active.Add(1)
@@ -63,9 +66,28 @@ func (s *TCP) Serve(ctx context.Context, ln net.Listener) error {
 	}
 }
 
-// ServeConn classifies one connection by its first frame and serves it until it closes.
+// ServeConn classifies one connection by its first frame and serves it until it
+// closes. Every line it and the services log carries the connection's id.
 func (s *TCP) ServeConn(ctx context.Context, c net.Conn) {
 	defer c.Close()
+	log := s.Log.With("conn", connID())
+	if a, err := netip.ParseAddrPort(c.RemoteAddr().String()); err == nil {
+		log = log.With("ip", a.Addr().Unmap().String(), "port", a.Port())
+	} else {
+		log = log.With("ip", c.RemoteAddr().String()) // not TCP (tests)
+	}
+	started, reason := time.Now(), "closed"
+	local := 0
+	if a, err := netip.ParseAddrPort(c.LocalAddr().String()); err == nil {
+		local = int(a.Port())
+	}
+	log.Info("connection opened", "local_port", local)
+	defer func() {
+		if ctx.Err() != nil {
+			reason = "server stopping"
+		}
+		log.Info("connection closed", "reason", reason, "duration_ms", time.Since(started).Milliseconds())
+	}()
 	if tc, ok := c.(*net.TCPConn); ok {
 		tc.SetKeepAlive(true)
 	}
@@ -82,14 +104,16 @@ func (s *TCP) ServeConn(ctx context.Context, c net.Conn) {
 	c.SetReadDeadline(time.Now().Add(firstFrameTimeout))
 	first, err := s.readFirst(r)
 	if err != nil {
-		s.Log.Debug("connection closed before first frame", "peer", c.RemoteAddr().String(), "err", err)
+		log.Debug("no usable first frame", "err", err)
+		reason = "no usable first frame"
 		return
 	}
 	c.SetReadDeadline(time.Time{})
 	if !first.Encrypted && first.Type == service.MsgHello {
-		s.Lobby.Serve(ctx, c, r, first)
+		reason = s.Lobby.Serve(ctx, c, r, first, log)
 		return
 	}
+	reason = "malformed auth request"
 	if first.Encrypted {
 		return
 	}
@@ -106,10 +130,18 @@ func (s *TCP) ServeConn(ctx context.Context, c net.Conn) {
 	}
 	service, ok := s.Auth[title]
 	if !ok {
-		s.Log.Warn("unsupported auth title", "title", title)
+		log.Warn("unsupported auth title", "title", title)
+		reason = "unsupported title"
 		return
 	}
-	service.Serve(ctx, c, r, first)
+	reason = service.Serve(ctx, c, r, first, log)
+}
+
+// connID is a short random id that ties one TCP connection's log lines together.
+func connID() string {
+	var b [4]byte
+	rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 // readFirst chooses framing from a registered title or an issued lobby ticket.

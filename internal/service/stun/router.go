@@ -154,7 +154,7 @@ func (r *Router) Route(data []byte, from netip.AddrPort, on Listener, now time.T
 	}
 	req, err := parse(data)
 	if err != nil {
-		r.log.Debug("unknown udp packet", "from", from, "data", data)
+		r.log.Debug("unknown udp packet", "from", from, "bytes", len(data))
 		return nil
 	}
 	if len(r.peers) < maxPeers {

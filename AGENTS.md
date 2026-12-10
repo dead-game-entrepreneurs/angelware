@@ -80,10 +80,12 @@ example game JSON in `configs/` and the README together when a setting or port
 changes. Keep the [architecture](docs/architecture.md) and
 [service pages](docs/services/README.md) current with the code.
 
-Logs carry client IPs, account names and user ids on purpose. Passwords and
-their Tiger hashes, message text, session keys, tickets and recovered peer key
-material are never logged. One `info` line per meaningful event (login,
-signup, room created, message queued); packet and task flows at `debug`.
+Logging follows [docs/logging.md](docs/logging.md): client IPs, account names
+and user ids are logged on purpose; passwords and their Tiger hashes, message
+text, task and file contents, session keys, tickets and recovered peer key
+material never are, at any level. One `info` line per meaningful event; packet
+and task flows at `debug`. Use the documented field keys (`conn`, `ip`, `user`,
+`user_id`, `reason`, ...).
 
 Docs, tests and fixtures use only documentation addresses (192.0.2.0/24,
 198.51.100.0/24, 203.0.113.0/24) and loopback. Never commit `.env` files,

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"slices"
 	"sync"
 
 	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
@@ -64,6 +65,16 @@ func (r *Runtime) Register(id uint8, h Handler) {
 		panic("service: duplicate handler")
 	}
 	r.handlers[id] = h
+}
+
+// Services lists the registered lobby service numbers in order.
+func (r *Runtime) Services() []uint8 {
+	ids := make([]uint8, 0, len(r.handlers))
+	for id := range r.handlers {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // Handles reports whether a lobby service is registered.

@@ -147,7 +147,7 @@ func deleteStats(ctx context.Context, c *service.Conn, t service.Task) []byte {
 		return service.Reply(t, nil)
 	}
 	if user != 0 && user != c.UserID() {
-		c.Log().Warn("stats delete for another player refused", "board", board)
+		c.Log().Warn("stats delete refused", "reason", "another player", "board", board)
 		return service.Reply(t, nil)
 	}
 	if err := c.Store().DeleteStats(ctx, c.UserID(), board); err != nil {

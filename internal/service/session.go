@@ -3,7 +3,11 @@ package service
 import (
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
+	"io"
+	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -138,4 +142,18 @@ func (r *Sessions) RevokeUser(userID uint64) int {
 		}
 	}
 	return n
+}
+
+// CloseReason names why a connection's read ended, for the close log line.
+func CloseReason(err error) string {
+	switch {
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "client closed"
+	case errors.Is(err, net.ErrClosed):
+		return "closed by server"
+	case errors.Is(err, os.ErrDeadlineExceeded):
+		return "timeout"
+	default:
+		return "read error"
+	}
 }

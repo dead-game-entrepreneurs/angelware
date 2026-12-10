@@ -98,7 +98,7 @@ func handle(ctx context.Context, c *service.Conn, t service.Task) []byte {
 			c.Log().Error("save upload", "err", err)
 			return service.ErrorReply(t, storageError)
 		}
-		c.Log().Info("file uploaded", "file", id, "name", string(name.Bytes), "size", len(data.Bytes))
+		c.Log().Info("file uploaded", "file", id, "file_name", string(name.Bytes), "size", len(data.Bytes))
 		return service.Reply(t, []bitbuf.Field{bitbuf.Int(bitbuf.U64, id)})
 	case stUpdate:
 		id, ok1 := arg(0, bitbuf.U64)

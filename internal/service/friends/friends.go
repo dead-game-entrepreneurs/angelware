@@ -131,10 +131,10 @@ func (s *Service) withdrawInvitations(ctx context.Context, me uint64, attempt in
 	defer cancel()
 	if !s.acquire(locked) {
 		if attempt+1 >= cleanupAttempts {
-			s.rt.Log.Error("withdraw invitations: invitation lock busy, giving up", "attempts", attempt+1)
+			s.rt.Log.Error("invitation withdrawal abandoned", "reason", "lock busy", "attempts", attempt+1)
 			return
 		}
-		s.rt.Log.Warn("withdraw invitations: invitation lock busy, will retry", "attempt", attempt+1)
+		s.rt.Log.Warn("invitation withdrawal deferred", "reason", "lock busy", "attempt", attempt+1)
 		time.AfterFunc(cleanupTimeout, func() { s.withdrawInvitations(ctx, me, attempt+1) })
 		return
 	}
@@ -234,12 +234,12 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 			return service.Reply(t, nil)
 		}
 		if blocked, _ := st.IsBlocked(ctx, other, me); blocked {
-			c.Log().Info("friend request to a player who blocked us dropped")
+			c.Log().Info("friend request dropped", "reason", "blocked by recipient")
 			return service.Reply(t, nil)
 		}
 		if already, err := st.AreFriends(ctx, me, other); already || err != nil {
 			fail("check friendship", err)
-			c.Log().Info("friend request between existing friends ignored")
+			c.Log().Info("friend request ignored", "reason", "already friends")
 			if already {
 				clear(me, other, mailbox.FriendRequest)
 				clear(other, me, mailbox.FriendRequest)
@@ -253,7 +253,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 				return service.Reply(t, nil)
 			}
 			s.mail.Notify(ctx, note(other, mailbox.FriendAccepted))
-			c.Log().Info("crossed friend requests: now friends")
+			c.Log().Info("crossed friend requests accepted")
 			return service.Reply(t, nil)
 		} else {
 			fail("check reverse request", err)
@@ -265,7 +265,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 		if created {
 			s.mail.Notify(ctx, m)
 		} else {
-			c.Log().Info("repeated friend request not sent again")
+			c.Log().Info("friend request ignored", "reason", "repeat")
 		}
 	case Withdraw:
 		clear(me, other, mailbox.FriendRequest)
@@ -340,7 +340,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 			return service.Reply(t, nil)
 		}
 		if created, err := s.setInvite(ctx, me, other, inv); err != nil {
-			c.Log().Warn("invite: invitation lock busy", "err", err)
+			c.Log().Warn("invitation refused", "reason", "lock busy", "err", err)
 			return service.ErrorReply(t, 1)
 		} else if !created {
 			return service.Reply(t, nil)
@@ -354,7 +354,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 		// leaves the invitation to answer again.
 		inv, pending, err := s.takeInvite(ctx, other, me)
 		if err != nil {
-			c.Log().Warn("answer invitation: invitation lock busy", "err", err)
+			c.Log().Warn("invitation answer refused", "reason", "lock busy", "err", err)
 			return service.ErrorReply(t, 1)
 		}
 		clear(other, me, mailbox.Invite)
@@ -369,7 +369,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 		m.Data = inv.session
 		s.mail.Notify(ctx, m)
 	default:
-		c.Log().Info("friends task not implemented", "task", t.ID, "args", fields)
+		c.Log().Info("friends task not implemented", "task", t.ID, "fields", len(fields))
 		if t.ID == 16 || t.ID == 17 {
 			return listReply(t, 0, nil)
 		}
@@ -386,7 +386,7 @@ func (s *Service) befriend(ctx context.Context, c *service.Conn, a, b uint64) bo
 		return false
 	}
 	if !made {
-		c.Log().Info("request between blocked players answered without a friendship")
+		c.Log().Info("friend request answered", "friendship", false, "reason", "blocked")
 	}
 	return made
 }
