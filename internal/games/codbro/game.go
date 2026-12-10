@@ -8,7 +8,7 @@ import (
 )
 
 func Definition() title.Definition {
-	return title.Definition{Info: game.Info{Key: "codbro", STUNPort: 2273, AltPort: 2274, Mode: stun.Relay, DiscoveryVersion: 1}, Build: Build}
+	return title.Definition{Info: game.Info{Key: "codbro", Name: "Call of Duty 2: Big Red One", Platform: "PS2", STUNPort: 2273, AltPort: 2274, Mode: stun.Relay, DiscoveryVersion: 1}, Build: Build}
 }
 
 func Build(env title.Env) (title.Runtime, error) {

@@ -12,10 +12,14 @@ DNS names and the shared SDK discovery names listed in the README.
 ### Settings
 
 The legacy environment configuration (`.env`) starts WWE and, optionally, CoD
-BRO. | Variable | Default | What it does |
+BRO.
+
+| Variable | Default | What it does |
 | --- | --- | --- |
 | `ANGELWARE_PUBLIC_IP` | required | IPv4 address players reach the server on |
-| `POSTGRES_PASSWORD` | required | Database password |
+| `POSTGRES_PASSWORD` | required with the bundled database | Password of the bundled PostgreSQL |
+| `COMPOSE_PROFILES` | `postgres` in `.env.example` | `postgres` starts the bundled database; empty uses an [external PostgreSQL](#using-an-external-postgresql) |
+| `ANGELWARE_DATABASE_URL` | the bundled database | PostgreSQL URL, password inline; set it for an external server |
 | `ANGELWARE_BIND` | `0.0.0.0` | Address to listen on |
 | `ANGELWARE_PORT` | `3074` | Main port, TCP and UDP (the game expects 3074) |
 | `ANGELWARE_STUN_ALT_PORT` | `3075` | Second UDP port for NAT detection |
@@ -28,7 +32,9 @@ BRO. | Variable | Default | What it does |
 | `ANGELWARE_RELAY_PORTS` | `20000-20199` | UDP ports for relay endpoints, one per player |
 | `ANGELWARE_RELAY_MAX_CLIENTS` | `64` | Players a title's relay serves at once |
 | `ANGELWARE_DIRECT_WINDOW` | `1.0` | Seconds `adaptive` lets a direct connection try before offering the relay |
-| `ANGELWARE_PG_PORT` | `55433` | Local-only port PostgreSQL is published on |
+| `ANGELWARE_PG_PORT` | `55433` | Local-only port the bundled PostgreSQL is published on |
+| `ANGELWARE_HTTP_BIND` | `127.0.0.1` | Address of the HTTP listener (`/healthz` and the [stats document](stats-api.md)); keep it on loopback |
+| `ANGELWARE_HTTP_PORT` | `18100` | Its port; `0` disables it |
 | `ANGELWARE_AUTH_MODE` | `verify` | `verify` checks passwords. `open` lets anyone log in as any name |
 | `ANGELWARE_LOG_LEVEL` | `info` | `debug` logs every lobby request (sizes and timing, never contents); see [logging](logging.md) |
 
@@ -39,7 +45,8 @@ and give each its own network addresses, copy `configs/angelware.example.json` t
 `configs/angelware.json`, replace the example IPs, and set
 `ANGELWARE_CONFIG=/etc/angelware/angelware.json` in `.env`. Compose mounts `configs/` at that path.
 Outside Docker, set `ANGELWARE_CONFIG` to the local file path. The database URL can remain in
-`ANGELWARE_DATABASE_URL`; it does not need to appear in the JSON file.
+`ANGELWARE_DATABASE_URL`; it does not need to appear in the JSON file. The HTTP listener's
+`ANGELWARE_HTTP_BIND` and `ANGELWARE_HTTP_PORT` always come from the environment.
 
 The JSON file selects enabled games. Each entry supplies `game`, `bind`, `public_ip`, optional
 `tcp_port`, `stun`, and game-specific `options`. Unknown game names and options fail startup.
@@ -121,6 +128,48 @@ prematch completion, not the later GSS address's reachability.
 
 Without `ANGELWARE_SVR_RELAY_REWRITE=on`, `adaptive` can help the lobby join, but the match still goes direct.
 
+### Using an external PostgreSQL
+
+By default Compose runs a bundled PostgreSQL (the `postgres` profile, enabled by
+`COMPOSE_PROFILES=postgres` in `.env`). AngelWare can instead use a database on
+another PostgreSQL server, for example one shared by several services with a
+database and login role per service. AngelWare needs one database it can create
+tables in: a role that owns its database is enough, no superuser. Its tables and
+`angelware_migrations` live in that database's `public` schema; titles are
+scoped by a `game_id` column, not by schemas.
+
+1. On the server, create the role and its database, for example
+   `CREATE ROLE angelware LOGIN PASSWORD '...'; CREATE DATABASE angelware OWNER angelware;`.
+2. In `.env`, disable the bundled database and point AngelWare at the server:
+
+   ```sh
+   COMPOSE_PROFILES=
+   ANGELWARE_DATABASE_URL=postgres://angelware:PASSWORD@127.0.0.1:55430/angelware?sslmode=disable
+   ```
+
+   The password is part of the URL; percent-encode reserved characters
+   (`@`, `:`, `/`, `?`, `#`, `%`). AngelWare uses host networking, so
+   `127.0.0.1` is the host's loopback. `POSTGRES_PASSWORD` and
+   `ANGELWARE_PG_PORT` are then unused.
+3. `docker compose up -d`. AngelWare runs its migrations on the new database at
+   start-up. To move existing data, restore a dump into it first (as under
+   [automatic deployment](#automatic-deployment)) with AngelWare stopped.
+
+Dumps and restores in this mode use the `pg-client` Compose service: a
+throwaway `postgres:18` container on the host network that gets the same
+`ANGELWARE_DATABASE_URL` as AngelWare, so nothing is installed on the host and
+the password never appears on a command line. `docker compose run --rm --no-deps
+-T pg-client sh -c 'exec pg_dump -d "$ANGELWARE_DATABASE_URL" -Fc' > angelware.dump`
+takes a dump. Without the profile, `docker compose down` leaves a bundled
+PostgreSQL that is still running alone; stop it with
+`COMPOSE_PROFILES=postgres docker compose stop postgres` once nothing needs it.
+
+An `.env` written before the profile existed has no `COMPOSE_PROFILES` line.
+Plain `docker compose` then starts AngelWare without its database, so add
+`COMPOSE_PROFILES=postgres` when upgrading. The deployed host's scripts
+(`bin/angelware`, `bin/backup`, the deploy script) keep the bundled database for
+such an `.env` and print a notice.
+
 ## Listeners and ports
 
 [Ports and packet identification](ports.md) lists every listener and how
@@ -131,7 +180,7 @@ can move a title's TCP and STUN ports or bind it to its own address.
 
 Open TCP 3074, UDP 3074-3075, UDP 2273-2274 for CoD BRO, the relay range UDP
 20000-20199 when any title relays, and UDP 3658 for OutRun's native relay.
-PostgreSQL stays on loopback. Behind NAT, forward these ports to the bind
+PostgreSQL and the HTTP listener (18100) stay on loopback. Behind NAT, forward these ports to the bind
 address.
 
 ## Start and inspect
@@ -145,17 +194,21 @@ cd ~/angelware-service
 bin/angelware ps                        # angelware turns healthy once its TCP listeners accept
 bin/angelware logs --since 10m angelware
 bin/angelware exec -T postgres psql -U angelware -d angelware -c 'select max(version) from angelware_migrations'
+curl -s 127.0.0.1:18100/api/v1/stats    # the public stats document (docs/stats-api.md)
 ```
 
+With an external database, the `psql` line is
+`bin/angelware run --rm --no-deps -T pg-client sh -c 'exec psql -d "$ANGELWARE_DATABASE_URL" -c "select max(version) from angelware_migrations"'`.
+
 The healthcheck runs `angelware health`, which connects to every enabled TCP
-listener. In a plain checkout the same commands are `docker compose ...` with
+listener and requests `/healthz` from the HTTP listener. In a plain checkout the same commands are `docker compose ...` with
 the repository's `compose.yaml` (add `-f compose.beta.yaml` for the beta
 overlay). Do not run Compose from another checkout on the production host: it
 is the same `angelware` project and would replace the running containers.
 
 ## Persistence
 
-PostgreSQL (the `angelware_postgres` volume) holds accounts and their login
+PostgreSQL (the `angelware_postgres` volume, or the external database) holds accounts and their login
 ids, friends, friend requests, blocks and notifications, profiles, stats and
 player files ([shared accounts](architecture.md#shared-accounts)). Rooms,
 sessions, invitations and presence are transient and reset on restart. The beta
@@ -165,10 +218,12 @@ its backups are as private as passwords.
 
 ## Backup and restore
 
-`bin/backup` takes a daily `pg_dump` into `backups/<timestamp>/angelware.dump`,
-checks it with `pg_restore --list` and keeps the fourteen newest;
+`bin/backup` ([`deploy/bin/backup`](../deploy/bin/backup)) takes a daily
+`pg_dump` into `backups/<timestamp>/angelware.dump`, checks it with
+`pg_restore --list` and keeps the fourteen newest;
 `/etc/cron.d/angelware-backup` runs it at 03:37 UTC, logging to
-`shared/backup.log`. It is Tubisoft's `bin/backup` with AngelWare's names. Each
+`shared/backup.log`. It dumps the bundled database with `exec postgres` and an
+external one through `pg-client`, under the deployment lock. Each
 deployment also takes its own dump into `backups/pre-deploy-<timestamp>-<revision>/`
 before starting the new release, and keeps the ten newest. To restore one, use
 the procedure under [automatic deployment](#automatic-deployment).
@@ -188,11 +243,14 @@ key that may run only [`deploy/angelware-deploy`](../deploy/angelware-deploy):
    revision into `releases/<revision>`;
 3. validate the Compose configuration, build `angelware:<revision>` (and the
    capture image when `shared/beta` exists);
-4. start PostgreSQL if it is stopped and take this deployment's own `pg_dump`
-   into `backups/pre-deploy-<timestamp>-<revision>/angelware.dump`, printing its
-   path (migrations cannot be undone by an older image). It uses the deployed
-   release's Compose file, before any change the candidate makes. Only a host's
-   first deployment, with no `current` release and no PostgreSQL volume, skips it;
+4. take this deployment's own `pg_dump` into
+   `backups/pre-deploy-<timestamp>-<revision>/angelware.dump`, printing its path
+   (migrations cannot be undone by an older image). It uses the deployed
+   release's Compose file, before any change the candidate makes: the bundled
+   PostgreSQL (started if it is stopped) when that file enables it, otherwise
+   the external database through `pg-client`. Only a host's first deployment
+   with the bundled database, no `current` release and no PostgreSQL volume,
+   skips it;
 5. tag the running image `angelware:rollback`, make the new one
    `angelware:local`, and `docker compose up -d --no-build --wait`. The
    container is healthy once `angelware health` (the image's healthcheck)
@@ -204,7 +262,8 @@ key that may run only [`deploy/angelware-deploy`](../deploy/angelware-deploy):
 
 A failed deployment whose rollback did not come up healthy writes
 `shared/recovery-required`, naming its dump; until that file is removed the
-deploy script refuses every revision. To restore, with the deployment lock held:
+deploy script refuses every revision. To restore the bundled database, with the
+deployment lock held:
 
 ```sh
 dump=backups/pre-deploy-<timestamp>-<revision>/angelware.dump  # from the deploy's output
@@ -225,6 +284,26 @@ rm -f shared/recovery-required             # allow deployments again (only once 
 RESTORE
 ```
 
+With an external database the role cannot drop or create its database, so the
+restore drops everything the role owns in it and replays the dump, in one
+transaction (tables a failed migration added go too):
+
+```sh
+dump=backups/pre-deploy-<timestamp>-<revision>/angelware.dump  # from the deploy's output
+cd ~/angelware-service && bash -euo pipefail -s "$dump" <<'RESTORE'
+dump=$1
+exec 9>shared/deployment.lock && flock 9   # no deployment can start meanwhile
+readlink current                           # the release the dump belongs to
+bin/angelware stop angelware
+bin/angelware run --rm --no-deps -T pg-client pg_restore --list < "$dump" > /dev/null
+bin/angelware run --rm --no-deps -T pg-client sh -euc 'pg_restore --no-owner -f /tmp/restore.sql
+  psql -X -q -1 -v ON_ERROR_STOP=1 -d "$ANGELWARE_DATABASE_URL" -c "DROP OWNED BY CURRENT_USER" -f /tmp/restore.sql' \
+  < "$dump" > /dev/null
+bin/angelware up -d --no-build --wait --wait-timeout 120 angelware
+rm -f shared/recovery-required             # allow deployments again (only once healthy)
+RESTORE
+```
+
 The daily `bin/backup` archives (`backups/<timestamp>/`) may have been taken
 after a migration, so restore from the dump the failed deployment printed, with
 `current` and `angelware:local` pointing at the release that matches the
@@ -234,16 +313,12 @@ restart is acceptable.
 
 The host layout is `~/angelware-service/{releases/<revision>, current,
 shared/.env, shared/configs/angelware.json, shared/compose.local.yaml,
-shared/beta, bin/angelware, bin/backup, backups/}`. `bin/angelware` runs
+shared/beta, bin/angelware, bin/backup, backups/}`. `bin/angelware` ([`deploy/bin/angelware`](../deploy/bin/angelware)) runs
 `docker compose --project-name angelware --env-file shared/.env -f current/compose.yaml
 [-f current/compose.beta.yaml] -f shared/compose.local.yaml`, so the project,
 its PostgreSQL volume and the capture volume are the same as before the move.
-`bin/backup` takes a daily `pg_dump` into `backups/<timestamp>/angelware.dump`,
-checks it with `pg_restore --list` and keeps the fourteen newest (the deploy's
-`pre-deploy-*` dumps are kept separately); `/etc/cron.d/angelware-backup` runs it
-at 03:37 UTC, logging to `shared/backup.log`. It is Tubisoft's `bin/backup` with
-AngelWare's names.
-`shared/.env` sets `ANGELWARE_CONFIG=/etc/angelware/angelware.json` and
+`bin/backup` is described under [backup and restore](#backup-and-restore).
+`shared/.env` sets `COMPOSE_PROFILES=postgres` (or an external database), `ANGELWARE_CONFIG=/etc/angelware/angelware.json` and
 `ANGELWARE_CONFIG_DIR` to the absolute `shared/configs` directory. To set it up
 on a new host, as the deploy user (in the `docker` group):
 
@@ -254,8 +329,10 @@ on a new host, as the deploy user (in the `docker` group):
    JSON 0644; with 0700 it exits with `permission denied` and never becomes
    healthy.
    Touch `shared/beta` for the beta capture service and debug log rotation.
-3. Install `bin/angelware` and `bin/backup` as above, and the daily cron for
-   `bin/backup` as root-owned `/etc/cron.d/angelware-backup`.
+3. Install `deploy/bin/angelware` and `deploy/bin/backup` as `bin/angelware` and
+   `bin/backup` (mode 0700), and the daily cron for `bin/backup` as root-owned
+   `/etc/cron.d/angelware-backup`. They are not updated by deployments; copy
+   them again when they change.
 4. Install `deploy/angelware-deploy` as root-owned `/usr/local/sbin/angelware-deploy`.
 5. Deploy the first revision once by hand with the manual command below, so that
    `current` exists: a failed deployment rolls back to `current`, and the first

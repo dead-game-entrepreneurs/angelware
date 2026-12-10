@@ -54,6 +54,16 @@ type Runtime struct {
 	Services []PacketService
 	Auth     *auth.Service
 	Lobby    service.Application
+	// Activity feeds the public stats document. It defaults to Lobby when that
+	// is a *service.Runtime; a title with neither reports nobody online.
+	Activity Activity
+}
+
+// Activity reports a title's online players and open rooms; *service.Runtime
+// implements it, with rooms from its matchmaking Describe hook.
+type Activity interface {
+	Online() int
+	Rooms() []service.Room
 }
 
 // Lobby lists the shared lobby services a title composes and its hooks into

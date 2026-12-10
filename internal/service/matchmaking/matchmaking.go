@@ -3,11 +3,14 @@
 package matchmaking
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -43,9 +46,13 @@ type Service struct {
 	Validate            func([]bitbuf.Field) error
 	InspectConnectivity func([]bitbuf.Field) (netip.AddrPort, int, bool)
 	Completed           func(before, after int) bool
-	mu                  sync.RWMutex
-	sessions            map[[8]byte]*mmSession
-	created             uint64
+	// Describe reads a room's public counts and settings from its info for the
+	// stats document (no names), under the matchmaking lock. Without it, the
+	// common slot counts are used.
+	Describe func([]bitbuf.Field) service.Room
+	mu       sync.RWMutex
+	sessions map[[8]byte]*mmSession
+	created  uint64
 }
 
 type mmSession struct {
@@ -226,6 +233,47 @@ func (m *Service) Open() int {
 	return len(m.sessions)
 }
 
+// Rooms snapshots the open sessions for the stats document, oldest first.
+// IDs are the creation counter, stable for a session's lifetime.
+func (m *Service) Rooms() []service.Room {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	type entry struct {
+		order uint64
+		info  []bitbuf.Field
+	}
+	entries := make([]entry, 0, len(m.sessions))
+	for _, s := range m.sessions {
+		entries = append(entries, entry{s.order, s.info})
+	}
+	slices.SortFunc(entries, func(a, b entry) int { return cmp.Compare(a.order, b.order) })
+	rooms := make([]service.Room, 0, len(entries))
+	for _, e := range entries {
+		describe := m.Describe
+		if describe == nil {
+			describe = SlotCounts
+		}
+		r := describe(e.info)
+		r.ID = strconv.FormatUint(e.order, 10)
+		// A session lives only while its host is connected, so the host is in it
+		// even when the stored slot counts don't include them yet.
+		r.Players = max(r.Players, 1)
+		rooms = append(rooms, r)
+	}
+	return rooms
+}
+
+// SlotCounts reads players and capacity from the common slot fields
+// (public max/used, private max/used); titles with that layout share it.
+func SlotCounts(info []bitbuf.Field) service.Room {
+	var r service.Room
+	if len(info) >= 7 {
+		r.MaxPlayers = int(int32(info[3].Int)) + int(int32(info[5].Int))
+		r.Players = int(int32(info[4].Int)) + int(int32(info[6].Int))
+	}
+	return r
+}
+
 // RoomKey supplies the optional peer rewriter with the key from the same room
 // that the captured DTLS handshake names. The caller receives its own copy.
 func (m *Service) RoomKey(id [8]byte) ([]byte, bool) {
@@ -311,4 +359,5 @@ func (m *Service) limit() int {
 func (m *Service) Install(rt *service.Runtime) {
 	rt.Register(service.Matchmaking, func(_ context.Context, c *service.Conn, t service.Task) []byte { return m.Handle(c, t) })
 	rt.OnClose(func(_ context.Context, c *service.Conn) { m.DropOwner(c) })
+	rt.ListRooms = m.Rooms
 }

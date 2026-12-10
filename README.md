@@ -60,7 +60,10 @@ docker compose ps   # angelware turns healthy once its listeners accept connecti
 ```
 
 Compose starts PostgreSQL and AngelWare. AngelWare uses host networking so NAT
-discovery sees players' real addresses; PostgreSQL stays on loopback. The `.env`
+discovery sees players' real addresses; PostgreSQL stays on loopback. To use an
+existing PostgreSQL server instead of the bundled one, set `COMPOSE_PROFILES=`
+and `ANGELWARE_DATABASE_URL` ([external PostgreSQL](docs/deployment.md#using-an-external-postgresql));
+an `.env` from before this option needs `COMPOSE_PROFILES=postgres` added. The `.env`
 settings start WWE and CoD BRO; to choose games and give each its own addresses,
 use the game JSON (`configs/angelware.example.json`, or
 [`configs/single-ip.example.json`](configs/single-ip.example.json) for every game
@@ -131,8 +134,9 @@ server=/dnas.playstation.org/45.7.228.197
 | `codbro` | — | 2273-2274 |
 | Relay (any game in `relay` or `adaptive` mode) | — | 20000-20199 |
 
-PostgreSQL listens on loopback only. Behind NAT, forward these ports to the
-server's bind address. [Ports](docs/ports.md) explains how titles share them.
+PostgreSQL and the HTTP listener (`/healthz` and the public
+[stats document](docs/stats-api.md) on 18100) listen on loopback only. Behind
+NAT, forward these ports to the server's bind address. [Ports](docs/ports.md) explains how titles share them.
 
 ### Connection modes
 
@@ -155,8 +159,14 @@ leaderboards stay with each game ([shared accounts](docs/architecture.md#shared-
 The games never send a plain password: they send a hash that the protocol uses as
 the login key, stored as `password_tiger`, so keep the database and its backups
 as private as passwords. AngelWare stores no email addresses or real names.
-Everything lives in PostgreSQL (the `angelware_postgres` volume); back it up with
-`pg_dump` ([deployment](docs/deployment.md)).
+Everything lives in PostgreSQL (the `angelware_postgres` volume, or an external
+database); back it up with `pg_dump` ([deployment](docs/deployment.md)).
+
+`GET /api/v1/stats` on the loopback HTTP listener reports, for each enabled
+game, how many players are online and its open rooms with their capacity and
+settings, in the format every revival service shares
+([stats API](docs/stats-api.md)). It holds counts and settings only: no account
+or room names and no addresses.
 
 Logs contain client IP addresses and account names, so keep them as private as
 the database; passwords, message text, request contents and keys are never

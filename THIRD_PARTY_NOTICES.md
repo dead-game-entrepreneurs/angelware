@@ -16,8 +16,8 @@ this file and the project's `LICENSE`.
 
 The container image contains one statically linked binary, `angelware`. These
 are the Go modules compiled into it (`go list -deps ./cmd/angelware`), with the
-versions pinned in `go.mod`. Test-only modules (testify and its dependencies)
-are not compiled in.
+versions pinned in `go.mod`. Test-only modules (testify, jsonschema and their
+dependencies) are not compiled in.
 
 | Module | Version | License | Copyright |
 | --- | --- | --- | --- |

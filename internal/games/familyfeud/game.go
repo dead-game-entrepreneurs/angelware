@@ -13,7 +13,7 @@ const Key = "familyfeud"
 const TitleID uint32 = 521
 
 func Definition() title.Definition {
-	return title.Definition{Info: game.Info{Key: Key, TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Adaptive, DiscoveryVersion: 2}, Build: Build}
+	return title.Definition{Info: game.Info{Key: Key, Name: "Family Feud", Platform: "PS2", TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Adaptive, DiscoveryVersion: 2}, Build: Build}
 }
 
 func Build(env title.Env) (title.Runtime, error) {
@@ -23,6 +23,8 @@ func Build(env title.Env) (title.Runtime, error) {
 	mm := matchmaking.New(env.Log)
 	mm.Validate = ValidateSession
 	mm.Search = Search
+	// Stats document: common slot counts only; the two game integers (5 and 101 at create) are not decoded, and the room name never leaves.
+	mm.Describe = matchmaking.SlotCounts
 	lobby := title.Assemble(env, title.Lobby{Matchmaking: mm})
 	a := title.Auth(env, TitleID, frame.Legacy)
 	a.AllowGuest = true

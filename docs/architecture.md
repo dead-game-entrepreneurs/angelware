@@ -63,7 +63,24 @@ auth ──► sessions ◄── gateway ──► runtime ◄── matchmakin
 ```
 
 The mailbox installs `Runtime.Push`, so any service can push a notification to
-a connection in its own title's encoding (`Conn.Push`).
+a connection in its own title's encoding (`Conn.Push`). Matchmaking installs
+`Runtime.ListRooms` for the stats document below.
+
+## HTTP listener and stats document
+
+`internal/app` also runs a small HTTP listener, on loopback by default
+(`ANGELWARE_HTTP_BIND`, `ANGELWARE_HTTP_PORT`, 18100). It serves `/healthz`
+(which `angelware health` checks) and `GET /api/v1/stats`, the public
+[stats document](stats-api.md) every revival service shares. For each enabled
+title, in registration order, it reports the distinct players with a gateway
+connection to it (`Runtime.Online`, from presence) and its open matchmaking
+sessions as lobbies (`Runtime.Rooms`). A title supplies its rooms' game type,
+map and settings through matchmaking's `Describe` hook, so the shared code never
+interprets a title's fields. `title.Runtime.Activity` names the source when a
+title wraps its lobby (OutRun); CoD BRO has no lobby here and always reports
+nobody. The snapshot reads presence and matchmaking under their own locks and
+never touches storage. It holds counts and settings only: never account, persona
+or room names, ids derived from them, or addresses; `tests/app` checks this.
 
 ## Services
 
@@ -91,8 +108,8 @@ listener and runs them.
 
 ## Titles
 
-`internal/games/<key>` holds a title's identity (`game.Info`: key, title ids,
-default ports, STUN mode and discovery version) and its `title.Definition`,
+`internal/games/<key>` holds a title's identity (`game.Info`: key, display name
+and platform, title ids, default ports, STUN mode and discovery version) and its `title.Definition`,
 whose `Build` composes the services it uses:
 
 ```go
@@ -253,7 +270,10 @@ own admission and routing state.
    `Build`, composing the shared services with `title.Assemble` and supplying
    codecs and policies; the [service pages](services/README.md) list each
    service's hooks and defaults. Keep peer processing in the title's package
-   until independent evidence establishes a shared format.
+   until independent evidence establishes a shared format. Set matchmaking's
+   `Describe` for the [stats document](stats-api.md) and add a "Stats" section
+   to its notes: decode game type, map and settings only where the evidence
+   establishes them, never names.
 3. If its SDK derives user ids from names by a new rule, add the rule to
    `auth.LoginIDs` so existing accounts sign in to it, and set `NameID`.
 4. Persistent data: add a storage interface or method in `internal/storage`,

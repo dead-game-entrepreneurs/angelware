@@ -3,15 +3,18 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/dead-game-entrepreneurs/angelware/internal/game"
 	"github.com/dead-game-entrepreneurs/angelware/internal/server"
 	"github.com/dead-game-entrepreneurs/angelware/internal/service"
 	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
@@ -24,12 +27,24 @@ type App struct {
 	TCP      map[string]*server.TCP
 	UDP      []*stun.Server
 	Services []title.PacketService
-	Log      *slog.Logger
+	// HTTP is the loopback listener's address, or "" when it is disabled.
+	HTTP   string
+	Log    *slog.Logger
+	titles []publicTitle
+}
+
+// publicTitle is an enabled title as the stats document reports it.
+type publicTitle struct {
+	info     game.Info
+	activity title.Activity
+	order    int
 }
 
 func Build(c Config, definitions []title.Definition, db storage.Database, log *slog.Logger) (*App, error) {
 	registry := map[string]title.Definition{}
-	for _, d := range definitions {
+	order := map[string]int{}
+	for i, d := range definitions {
+		order[d.Info.Key] = i
 		if d.Info.Key == "" || d.Build == nil {
 			return nil, fmt.Errorf("invalid game definition")
 		}
@@ -203,6 +218,12 @@ func Build(c Config, definitions []title.Definition, db storage.Database, log *s
 			return nil, fmt.Errorf("%s: %w", d.Info.Key, err)
 		}
 
+		activity := runtime.Activity
+		if rt, ok := runtime.Lobby.(*service.Runtime); ok && activity == nil {
+			activity = rt
+		}
+		app.titles = append(app.titles, publicTitle{info: d.Info, activity: activity, order: order[d.Info.Key]})
+
 		for _, svc := range runtime.Services {
 			address := svc.UDPAddress()
 			if !address.IsValid() || !address.Addr().Is4() || address.Port() == 0 {
@@ -269,6 +290,24 @@ func Build(c Config, definitions []title.Definition, db storage.Database, log *s
 			tcp.Auth[title] = &a
 		}
 	}
+	slices.SortStableFunc(app.titles, func(a, b publicTitle) int { return a.order - b.order })
+	if c.HTTPPort != 0 {
+		bind, err := netip.ParseAddr(c.HTTPBind)
+		if err != nil || !bind.Is4() {
+			return nil, fmt.Errorf("http bind must be IPv4")
+		}
+		if c.HTTPPort < 1 || c.HTTPPort > 65535 {
+			return nil, fmt.Errorf("invalid HTTP port %d", c.HTTPPort)
+		}
+		port := strconv.Itoa(c.HTTPPort)
+		for existing := range app.TCP {
+			host, p, _ := net.SplitHostPort(existing)
+			if p == port && (host == c.HTTPBind || host == "0.0.0.0" || bind.IsUnspecified()) {
+				return nil, fmt.Errorf("HTTP port %s overlaps game listener %s", port, existing)
+			}
+		}
+		app.HTTP = net.JoinHostPort(c.HTTPBind, port)
+	}
 	return app, nil
 }
 
@@ -319,9 +358,31 @@ func (a *App) Run(ctx context.Context) error {
 			a.Log.Info("tcp listening", "address", address, "games", games)
 		}
 	}
-	errs := make(chan error, len(a.TCP)+len(a.UDP)+len(a.Services))
+	var web net.Listener
+	if a.HTTP != "" {
+		l, err := net.Listen("tcp4", a.HTTP)
+		if err != nil {
+			return err
+		}
+		web = l
+		defer l.Close()
+		if a.Log != nil {
+			a.Log.Info("http listening", "address", a.HTTP)
+		}
+	}
+	errs := make(chan error, len(a.TCP)+len(a.UDP)+len(a.Services)+1)
 	var wg sync.WaitGroup
 	launch := func(run func() error) { wg.Add(1); go func() { defer wg.Done(); errs <- run() }() }
+	if web != nil {
+		srv := &http.Server{Handler: a.Handler(), ReadHeaderTimeout: 5 * time.Second}
+		launch(func() error {
+			go func() { <-ctx.Done(); srv.Close() }()
+			if err := srv.Serve(web); !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return ctx.Err()
+		})
+	}
 	for address, s := range a.TCP {
 		l := listeners[address]
 		launch(func() error { return s.Serve(ctx, l) })
@@ -344,7 +405,7 @@ func (a *App) Run(ctx context.Context) error {
 }
 
 // Health reports whether every TCP listener the configuration enables accepts
-// connections; a wildcard bind is checked on loopback.
+// connections and /healthz answers; a wildcard bind is checked on loopback.
 func Health(c Config, definitions []title.Definition) error {
 	a, err := Build(c, definitions, storage.NewMemoryDB(), slog.New(slog.DiscardHandler))
 	if err != nil {
@@ -363,6 +424,21 @@ func Health(c Config, definitions []title.Definition) error {
 			return err
 		}
 		conn.Close()
+	}
+	if a.HTTP != "" {
+		host, port, _ := net.SplitHostPort(a.HTTP)
+		if ip, err := netip.ParseAddr(host); err == nil && ip.IsUnspecified() {
+			host = "127.0.0.1"
+		}
+		client := http.Client{Timeout: 2 * time.Second}
+		res, err := client.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+		if err != nil {
+			return err
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return fmt.Errorf("/healthz: %s", res.Status)
+		}
 	}
 	return nil
 }

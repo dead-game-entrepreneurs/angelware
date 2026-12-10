@@ -4,16 +4,25 @@
 # source address, which Docker's port publishing can rewrite (notably for clients on
 # the same host). PostgreSQL is only published on localhost for angelware to reach.
 # DNS for the game's *.demonware.net names is not part of this stack.
+#
+# The bundled PostgreSQL runs with the `postgres` profile (COMPOSE_PROFILES=postgres in
+# .env). To use an external server instead, set COMPOSE_PROFILES= and ANGELWARE_DATABASE_URL
+# (docs/deployment.md#using-an-external-postgresql).
 name: angelware
+
+# One definition, so angelware and pg-client always reach the same database.
+x-database-url: &database-url ${ANGELWARE_DATABASE_URL:-postgres://angelware:${POSTGRES_PASSWORD}@127.0.0.1:${ANGELWARE_PG_PORT:-55433}/angelware?sslmode=disable}
 
 services:
   postgres:
     image: postgres:18
+    profiles: [postgres]
     restart: unless-stopped
     environment:
       POSTGRES_USER: angelware
       POSTGRES_DB: angelware
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Compose interpolates disabled services too, so this cannot be required.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     ports:
       - "127.0.0.1:${ANGELWARE_PG_PORT:-55433}:5432"
     volumes:
@@ -32,6 +41,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
     volumes:
       # A deployed release keeps the private game JSON outside the release.
       - ${ANGELWARE_CONFIG_DIR:-./configs}:/etc/angelware:ro
@@ -53,7 +63,9 @@ services:
       ANGELWARE_DIRECT_WINDOW: ${ANGELWARE_DIRECT_WINDOW:-1.0}
       ANGELWARE_AUTH_MODE: ${ANGELWARE_AUTH_MODE:-verify}
       ANGELWARE_LOG_LEVEL: ${ANGELWARE_LOG_LEVEL:-info}
-      ANGELWARE_DATABASE_URL: postgres://angelware:${POSTGRES_PASSWORD}@127.0.0.1:${ANGELWARE_PG_PORT:-55433}/angelware?sslmode=disable
+      ANGELWARE_HTTP_BIND: ${ANGELWARE_HTTP_BIND:-127.0.0.1}
+      ANGELWARE_HTTP_PORT: ${ANGELWARE_HTTP_PORT:-18100}
+      ANGELWARE_DATABASE_URL: *database-url
     # Healthy once every enabled TCP listener accepts connections, after migrations.
     healthcheck:
       test: ["CMD", "/angelware", "health"]
@@ -62,6 +74,15 @@ services:
       retries: 3
       start_period: 120s
       start_interval: 2s
+
+  # A PostgreSQL client for the deploy and backup scripts' dumps and restores in either mode;
+  # only `docker compose run` starts it.
+  pg-client:
+    image: postgres:18
+    profiles: [pg-client]
+    network_mode: host
+    environment:
+      ANGELWARE_DATABASE_URL: *database-url
 
 volumes:
   postgres:

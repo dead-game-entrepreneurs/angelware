@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Daily pg_dump into backups/<timestamp>/angelware.dump, keeping the fourteen newest (the deploy's
+# pre-deploy-* dumps are kept separately). Install as ~/angelware-service/bin/backup, next to
+# bin/angelware; /etc/cron.d/angelware-backup runs it. Works with the bundled or an external database.
+set -euo pipefail
+base=$(cd "$(dirname "$0")/.." && pwd)
+compose() { "$base/bin/angelware" "$@"; }
+umask 077
+exec 9>"$base/shared/deployment.lock"
+flock 9   # not while a deployment changes the release or the database
+dest="$base/backups/$(date -u +%Y%m%dT%H%M%SZ)"
+partial="$dest.partial"
+trap 'rm -rf "$partial"' EXIT
+install -d -m 0700 "$base/backups" "$partial"
+if grep -qx postgres < <(compose config --services); then
+  compose exec -T postgres pg_dump -U angelware -d angelware -Fc > "$partial/angelware.dump"
+  compose exec -T postgres pg_restore --list < "$partial/angelware.dump" > /dev/null
+else
+  compose run --rm --no-deps -T pg-client sh -c 'exec pg_dump -d "$ANGELWARE_DATABASE_URL" -Fc' \
+    > "$partial/angelware.dump"
+  compose run --rm --no-deps -T pg-client pg_restore --list < "$partial/angelware.dump" > /dev/null
+fi
+mv -- "$partial" "$dest"
+echo "Backup: $dest/angelware.dump"
+{ ls -d "$base"/backups/[0-9]*Z 2>/dev/null || true; } | sort | head -n -14 | xargs -r rm -rf --

@@ -28,7 +28,8 @@ Events logged at `info`:
 
 - Startup: each title (`title enabled`: its STUN port and mode or the title it
   shares with, extra UDP services, lobby services, TCP address and title ids);
-  each listener (`tcp listening`, `stun listening`, `native relay listening`);
+  each listener (`tcp listening`, `stun listening`, `native relay listening`,
+  `http listening`); HTTP requests are not logged;
   shared discovery; the login-id backfill (`account login ids added`).
 - Connections: `connection opened` (`conn`, `ip`, `port`, `local_port`) once
   the first frame identifies an auth or gateway client, and `connection closed`

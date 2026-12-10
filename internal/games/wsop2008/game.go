@@ -21,7 +21,7 @@ const Key = "wsop2008"
 const TitleID uint32 = 4963
 
 func Definition() title.Definition {
-	return title.Definition{Info: game.Info{Key: Key, TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Adaptive, DiscoveryVersion: 2}, Build: Build}
+	return title.Definition{Info: game.Info{Key: Key, Name: "World Series of Poker 2008: Battle for the Bracelets", Platform: "PS2", TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Adaptive, DiscoveryVersion: 2}, Build: Build}
 }
 
 func Build(env title.Env) (title.Runtime, error) {
@@ -31,6 +31,8 @@ func Build(env title.Env) (title.Runtime, error) {
 	mm := matchmaking.New(env.Log)
 	mm.Validate = ValidateSession
 	mm.Search = Search
+	// Stats document: common slot counts only; the game integers are not decoded, and the room name never leaves.
+	mm.Describe = matchmaking.SlotCounts
 	lobby := title.Assemble(env, title.Lobby{
 		Matchmaking: mm,
 		Profiles:    BootstrapQuery,

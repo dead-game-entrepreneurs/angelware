@@ -13,7 +13,10 @@ import (
 
 // Info is a title's identity and default listeners.
 type Info struct {
-	Key                        string
+	Key string
+	// Name and Platform are the README's display name and platform, reported
+	// by the public stats document; they never go on the wire.
+	Name, Platform             string
 	TitleIDs                   []uint32
 	TCPPort, STUNPort, AltPort int
 	Mode                       stun.Mode

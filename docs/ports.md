@@ -14,12 +14,17 @@ this page keeps it clear of an operator's other services.
 | 2273, 2274 | UDP | CoD BRO NAT discovery and introductions |
 | 20000-20199 | UDP | relay endpoints, one per relayed player, for any title in `relay` or `adaptive` mode |
 | 3658 | UDP | OutRun's native relay (with `options.native_relay`); OutRun peers also use it between themselves |
-| 55433 | TCP, loopback only | PostgreSQL (Compose, `ANGELWARE_PG_PORT`) |
+| 18100 | TCP, loopback by default | HTTP: `/healthz` and the public [stats document](stats-api.md) `/api/v1/stats` (`ANGELWARE_HTTP_BIND`, `ANGELWARE_HTTP_PORT`). Never expose it through a public proxy location |
+| 55433 | TCP, loopback only | the bundled PostgreSQL (Compose `postgres` profile, `ANGELWARE_PG_PORT`); an [external server](deployment.md#using-an-external-postgresql) replaces it |
 
 Stacked's gameplay runs between players on UDP 4070 and never reaches the
 server; the beta capture service can record it
 (`ANGELWARE_CAPTURE_EXTRA_UDP_PORTS`). The container healthcheck connects to TCP
-3074 from inside the container and opens no port.
+3074 and requests `/healthz` on 18100 from inside the container and opens no port.
+
+On the shared production host the other services' HTTP listeners are Tubisoft
+18080 (and 8081), Quetzal 8082, Rei Nation 8086 and Sol 18090; 18100 is clear of
+them and of every game port above.
 
 Titles that need different NAT policies (or a second copy of the same ports)
 need their own bind address: give them a separate `bind` and `public_ip` in the

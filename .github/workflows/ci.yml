@@ -75,4 +75,27 @@ jobs:
           grep -q '"msg":"tcp listening"' <<<"$logs"
           grep -q '"msg":"title enabled","game":"svr2007"' <<<"$logs"
           grep -q '"msg":"stun listening"' <<<"$logs"
+          curl -fsS http://127.0.0.1:18100/api/v1/stats | grep '"schema":"revival-stats/v1"' > /dev/null
           echo 'Compose stack started healthy.'
+      # The same stack without the bundled database (COMPOSE_PROFILES= and ANGELWARE_DATABASE_URL),
+      # against a server set up like the shared one: a role owning its database, CONNECT revoked
+      # from PUBLIC. Dumps go through the pg-client service, as in the deploy and backup scripts.
+      - name: Start the Compose stack with an external PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name external-pg -p 127.0.0.1:55430:5432 -e POSTGRES_PASSWORD=ci-superuser postgres:18
+          until docker exec external-pg pg_isready -h 127.0.0.1 -U postgres >/dev/null; do sleep 1; done
+          docker exec -i external-pg psql -v ON_ERROR_STOP=1 -U postgres <<'SQL'
+          CREATE ROLE angelware LOGIN PASSWORD 'ci-external';
+          CREATE DATABASE angelware OWNER angelware;
+          REVOKE CONNECT ON DATABASE angelware FROM PUBLIC;
+          SQL
+          export COMPOSE_PROFILES= ANGELWARE_DATABASE_URL='postgres://angelware:ci-external@127.0.0.1:55430/angelware?sslmode=disable'
+          compose=(docker compose -f compose.yaml --project-name angelware-ext --env-file .env.example)
+          trap '"${compose[@]}" logs --no-color angelware | tail -50; "${compose[@]}" down --volumes; docker rm -f external-pg' EXIT
+          test "$("${compose[@]}" config --services)" = angelware
+          "${compose[@]}" up -d --wait --wait-timeout 120
+          "${compose[@]}" run --rm --no-deps -T pg-client sh -c 'exec pg_dump -d "$ANGELWARE_DATABASE_URL" -Fc' > external.dump
+          "${compose[@]}" run --rm --no-deps -T pg-client pg_restore --list < external.dump | grep 'TABLE public accounts' > /dev/null
+          echo 'Compose stack started healthy with an external PostgreSQL.'
