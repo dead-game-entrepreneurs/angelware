@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,21 +18,24 @@ import (
 	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
 )
 
-// A login reads the account, then issues a ticket. A deletion between the two
-// must leave no ticket behind.
-func TestRevocationDuringLoginIssuesNoTicket(t *testing.T) {
+// A login reads the account, then issues a ticket; a deletion deletes, then
+// revokes. Both hold the user's lock, so neither runs inside the other.
+func TestUserLockSerializesOneUser(t *testing.T) {
 	r := NewSessions()
-	mark := r.Mark()
-	r.RevokeUser(7)
-	_, ticket, ok := r.IssueSince(mark, "test", 1, 7, "gone", frame.Legacy)
-	assert.False(t, ok)
-	assert.Nil(t, ticket)
-	_, _, ok = r.IssueSince(mark, "test", 1, 8, "other", frame.Legacy)
-	assert.True(t, ok, "other players are unaffected")
-	_, ticket, ok = r.IssueSince(r.Mark(), "test", 1, 7, "again", frame.Legacy)
-	require.True(t, ok, "a login that starts after the deletion (a new account) gets a ticket")
-	_, ok = r.Redeem(ticket)
-	assert.True(t, ok)
+	unlock := r.LockUser(7)
+	r.LockUser(8)() // another user is not held up
+	got := make(chan struct{})
+	go func() { r.LockUser(7)(); close(got) }()
+	select {
+	case <-got:
+		require.FailNow(t, "a second holder got the lock")
+	case <-time.After(50 * time.Millisecond):
+	}
+	unlock()
+	<-got
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	assert.Empty(t, r.users, "idle locks are forgotten")
 }
 
 type revokingApp struct {

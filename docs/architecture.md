@@ -29,9 +29,11 @@ and title utilities (12). STUN discovery and the DemonWare relay run on UDP.
   is unverified.
 - **Sessions**: login tickets issued by auth and redeemed by the gateway. A
   ticket binds the account (or guest), the title key, the wire title id and the
-  wire dialect (legacy or MMP3). Deleting an account revokes its tickets, refuses
-  tickets to logins already under way, and closes its open gateway connections
-  in every title, because its user id can be registered again.
+  wire dialect (legacy or MMP3). Deleting an account revokes its tickets and closes
+  its open gateway connections in every title, because its user id can be
+  registered again. Login and deletion hold a per-user lock, so a login under
+  way gets its ticket before the deletion (and loses it) or fails after it, and
+  the cleanup never reaches a successor account's login.
 - **Runtime**: one enabled title's lobby services. Handlers are registered by
   service number while the title is assembled; a task for a service nobody
   registered gets an error reply. Open and close hooks run in registration

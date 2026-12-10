@@ -266,6 +266,10 @@ func (s *Service) accountChange(ctx context.Context, log *slog.Logger, msgType u
 		log.Info("password changed", "name", acct.Name)
 		return reply(statusOK)
 	}
+	// Under the user lock no login can issue a ticket between the deletion
+	// and the cleanup, and no successor account can have logged in yet.
+	unlock := s.Sessions.LockUser(userID)
+	defer unlock()
 	if err := s.Store.DeleteAccount(ctx, userID); err != nil {
 		return frame.Frame{}, err
 	}
@@ -290,8 +294,14 @@ func status(msgType uint8, code uint32) frame.Frame {
 func (s *Service) login(ctx context.Context, log *slog.Logger, loginID uint64) (frame.Frame, error) {
 	name, userID := "", loginID
 	var key []byte
-	mark := s.Sessions.Mark()
 	acct, err := s.Store.Account(ctx, loginID)
+	if err == nil {
+		// Re-read under the user lock: a deletion finishes, cleanup included,
+		// before this login can issue a ticket, or starts after it.
+		unlock := s.Sessions.LockUser(acct.UserID)
+		defer unlock()
+		acct, err = s.Store.Account(ctx, loginID)
+	}
 	switch {
 	case err == nil:
 		name, key, userID = acct.Name, acct.PasswordTiger, acct.UserID
@@ -303,11 +313,7 @@ func (s *Service) login(ctx context.Context, log *slog.Logger, loginID uint64) (
 		return frame.Frame{}, err
 	}
 
-	sess, ticket, ok := s.Sessions.IssueSince(mark, s.Game, s.TitleID, userID, name, s.Protocol)
-	if !ok {
-		log.Info("login for an account deleted meanwhile", "user", fmt.Sprintf("%016x", userID))
-		return status(replyTicketKeyed, statusBadAccount), nil
-	}
+	sess, ticket := s.Sessions.Issue(s.Game, s.TitleID, userID, name, s.Protocol)
 	block := ticketBlock(s.TitleID, userID, name, sess.Key)
 	w := bitbuf.NewWriter(false).U32(statusOK)
 	msgType := uint8(replyTicketPlain)

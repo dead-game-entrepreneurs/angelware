@@ -188,3 +188,26 @@ func TestMailboxScopes(t *testing.T) {
 		assert.Len(t, inbox, 1, "recipients stay apart")
 	})
 }
+
+func TestBefriendUnlessBlocked(t *testing.T) {
+	each(t, func(t *testing.T, db storage.Database) {
+		ctx := context.Background()
+		s := db.ForGame("befriend")
+		fresh(t, s, 31, 32, 33)
+		require.NoError(t, s.SetBlock(ctx, 32, 31, 1))
+		for _, pair := range [][2]uint64{{31, 32}, {32, 31}} {
+			made, err := s.BefriendUnlessBlocked(ctx, pair[0], pair[1])
+			require.NoError(t, err)
+			assert.False(t, made, "a block either way prevents the friendship (%v)", pair)
+		}
+		made, err := s.BefriendUnlessBlocked(ctx, 31, 33)
+		require.NoError(t, err)
+		require.True(t, made)
+		friends, err := s.Friends(ctx, 33)
+		require.NoError(t, err)
+		require.Len(t, friends, 1)
+		ok, err := s.AreFriends(ctx, 31, 32)
+		require.NoError(t, err)
+		assert.False(t, ok)
+	})
+}

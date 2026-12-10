@@ -237,10 +237,9 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 		// They already asked us: treat our request as accepting theirs.
 		if crossed, err := st.RemoveFriendRequest(ctx, other, me); crossed {
 			clear(other, me, mailbox.FriendRequest)
-			if s.blockedEitherWay(ctx, c, me, other) {
+			if !s.befriend(ctx, c, me, other) {
 				return service.Reply(t, nil)
 			}
-			fail("save friendship", st.AddFriendship(ctx, me, other))
 			s.mail.Notify(ctx, note(other, mailbox.FriendAccepted))
 			c.Log().Info("crossed friend requests: now friends")
 			return service.Reply(t, nil)
@@ -267,8 +266,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 		clear(other, me, mailbox.FriendRequest)
 		ok, err := st.RemoveFriendRequest(ctx, other, me)
 		fail("accept friend request", err)
-		if ok && !s.blockedEitherWay(ctx, c, me, other) {
-			fail("save friendship", st.AddFriendship(ctx, me, other))
+		if ok && s.befriend(ctx, c, me, other) {
 			s.mail.Notify(ctx, note(other, mailbox.FriendAccepted))
 		}
 	case Reject:
@@ -355,21 +353,18 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 	return service.Reply(t, nil)
 }
 
-// blockedEitherWay reports whether either player blocked the other, in which
-// case a request can be answered but makes no friendship. A failed check counts.
-func (s *Service) blockedEitherWay(ctx context.Context, c *service.Conn, a, b uint64) bool {
-	for _, pair := range [][2]uint64{{a, b}, {b, a}} {
-		blocked, err := c.Store().IsBlocked(ctx, pair[0], pair[1])
-		if err != nil {
-			c.Log().Error("check block before friendship", "err", err)
-			return true
-		}
-		if blocked {
-			c.Log().Info("request between blocked players answered without a friendship")
-			return true
-		}
+// befriend makes a and b friends unless either blocked the other; a request
+// between blocked players is answered but makes no friendship.
+func (s *Service) befriend(ctx context.Context, c *service.Conn, a, b uint64) bool {
+	made, err := c.Store().BefriendUnlessBlocked(ctx, a, b)
+	if err != nil {
+		c.Log().Error("save friendship", "err", err)
+		return false
 	}
-	return false
+	if !made {
+		c.Log().Info("request between blocked players answered without a friendship")
+	}
+	return made
 }
 
 func (s *Service) setInvite(from, to uint64, inv invite) bool {

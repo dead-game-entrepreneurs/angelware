@@ -2,9 +2,13 @@ package storage
 
 import (
 	"context"
+	"encoding/binary"
+	"hash/fnv"
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Message is a stored mailbox notification (lobby service 6), kept until the
@@ -48,6 +52,9 @@ type Social interface {
 	RemoveFriendRequest(ctx context.Context, from, to uint64) (bool, error)
 	FriendRequestsTo(ctx context.Context, to uint64) ([]Contact, error)
 	AddFriendship(ctx context.Context, a, b uint64) error
+	// BefriendUnlessBlocked adds a friendship only if neither player blocked
+	// the other, atomically with SetBlock; it reports whether it did.
+	BefriendUnlessBlocked(ctx context.Context, a, b uint64) (bool, error)
 	AreFriends(ctx context.Context, a, b uint64) (bool, error)
 	RemoveFriendship(ctx context.Context, a, b uint64) error
 	Friends(ctx context.Context, user uint64) ([]Contact, error)
@@ -162,6 +169,20 @@ func (m *Memory) AddFriendship(_ context.Context, a, b uint64) error {
 	defer s.mu.Unlock()
 	s.friends[[2]uint64{a, b}], s.friends[[2]uint64{b, a}] = true, true
 	return nil
+}
+
+func (m *Memory) BefriendUnlessBlocked(_ context.Context, a, b uint64) (bool, error) {
+	s := m.shared
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.blocks[[2]uint64{a, b}]; ok {
+		return false, nil
+	}
+	if _, ok := s.blocks[[2]uint64{b, a}]; ok {
+		return false, nil
+	}
+	s.friends[[2]uint64{a, b}], s.friends[[2]uint64{b, a}] = true, true
+	return true, nil
 }
 
 func (m *Memory) AreFriends(_ context.Context, a, b uint64) (bool, error) {
@@ -313,6 +334,39 @@ func (p *Postgres) AddFriendship(ctx context.Context, a, b uint64) error {
 	return err
 }
 
+// pairLock serializes BefriendUnlessBlocked with SetBlock for one pair of
+// players, whichever order they are named in.
+func pairLock(ctx context.Context, tx pgx.Tx, a, b uint64) error {
+	if a > b {
+		a, b = b, a
+	}
+	h := fnv.New64a()
+	binary.Write(h, binary.LittleEndian, [2]uint64{a, b})
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(h.Sum64()))
+	return err
+}
+
+func (p *Postgres) BefriendUnlessBlocked(ctx context.Context, a, b uint64) (bool, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	if err := pairLock(ctx, tx, a, b); err != nil {
+		return false, err
+	}
+	var blocked bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM blocks WHERE (user_id, blocked_id) IN (($1, $2), ($2, $1)))`,
+		int64(a), int64(b)).Scan(&blocked); err != nil || blocked {
+		return false, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO friends (user_id, friend_id) VALUES ($1, $2), ($2, $1) ON CONFLICT DO NOTHING`,
+		int64(a), int64(b)); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
 func (p *Postgres) AreFriends(ctx context.Context, a, b uint64) (bool, error) {
 	var ok bool
 	err := p.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM friends WHERE user_id = $1 AND friend_id = $2)`,
@@ -334,10 +388,20 @@ func (p *Postgres) Friends(ctx context.Context, user uint64) ([]Contact, error) 
 }
 
 func (p *Postgres) SetBlock(ctx context.Context, user, target uint64, level uint8) error {
-	_, err := p.pool.Exec(ctx, `
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := pairLock(ctx, tx, user, target); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO blocks (user_id, blocked_id, level) VALUES ($1, $2, $3)
-		ON CONFLICT (user_id, blocked_id) DO UPDATE SET level = $3`, int64(user), int64(target), int16(level))
-	return err
+		ON CONFLICT (user_id, blocked_id) DO UPDATE SET level = $3`, int64(user), int64(target), int16(level)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (p *Postgres) Blocks(ctx context.Context, user uint64) ([]Contact, error) {
