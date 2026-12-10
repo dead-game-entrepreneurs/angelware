@@ -1,4 +1,4 @@
-module github.com/princebyyourlogic/angelware
+module github.com/dead-game-entrepreneurs/angelware
 
 go 1.27.4
 

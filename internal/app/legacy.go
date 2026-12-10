@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/service/auth"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
 )
 
 type legacyConfig struct {

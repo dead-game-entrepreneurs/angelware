@@ -5,7 +5,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
 )
 
 // ConnectivityEvent is a stock host's authenticated native-count transition,

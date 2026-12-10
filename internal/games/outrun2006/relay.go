@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/princebyyourlogic/angelware/internal/games/outrun2006/peer"
-	"github.com/princebyyourlogic/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/outrun2006/peer"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
 )
 
 type relayLobby struct {

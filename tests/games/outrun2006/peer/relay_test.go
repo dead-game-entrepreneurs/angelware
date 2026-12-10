@@ -11,7 +11,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/games/outrun2006/peer"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/outrun2006/peer"
 )
 
 func TestRelayAdmissionAndNativePackets(t *testing.T) {

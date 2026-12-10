@@ -3,8 +3,8 @@ package svr2007
 import (
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
 )
 
 // Search filtering for matchmaking task 5.

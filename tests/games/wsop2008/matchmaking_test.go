@@ -6,11 +6,11 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/games/wsop2008"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
-	"github.com/princebyyourlogic/angelware/internal/service/auth"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/wsop2008"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/dwcrypto"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
 )
 
 func room() []bitbuf.Field {

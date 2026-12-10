@@ -2,9 +2,9 @@
 package codbro
 
 import (
-	"github.com/princebyyourlogic/angelware/internal/game"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/game"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 func Definition() title.Definition {

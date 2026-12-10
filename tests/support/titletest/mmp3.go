@@ -13,12 +13,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/games/wsop2008"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/server"
-	"github.com/princebyyourlogic/angelware/internal/service/auth"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/wsop2008"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/dwcrypto"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/server"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
 )
 
 // MMP3Client plays the console's side of one MMP3-framed (SDK 1.80) connection.

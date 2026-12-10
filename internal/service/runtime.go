@@ -12,8 +12,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // Lobby service numbers: a task's gateway message type.

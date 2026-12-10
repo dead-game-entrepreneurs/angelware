@@ -8,17 +8,17 @@ import (
 	"log/slog"
 	"net/netip"
 
-	"github.com/princebyyourlogic/angelware/internal/game"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/auth"
-	"github.com/princebyyourlogic/angelware/internal/service/files"
-	"github.com/princebyyourlogic/angelware/internal/service/friends"
-	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/service/titleutil"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/game"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/files"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/friends"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/mailbox"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/titleutil"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // Definition registers one title. The executable lists every title it ships.
