@@ -147,7 +147,8 @@ scoped by a `game_id` column, not by schemas.
    ANGELWARE_DATABASE_URL=postgres://angelware:PASSWORD@127.0.0.1:55430/angelware?sslmode=disable
    ```
 
-   The password is part of the URL; percent-encode reserved characters
+   The password goes before the `@` (not in a `?password=` parameter, which
+   `pg-client` refuses); percent-encode reserved characters
    (`@`, `:`, `/`, `?`, `#`, `%`). AngelWare uses host networking, so
    `127.0.0.1` is the host's loopback. `POSTGRES_PASSWORD` and
    `ANGELWARE_PG_PORT` are then unused.
@@ -275,11 +276,13 @@ cd ~/angelware-service && bash -euo pipefail -s "$dump" <<'RESTORE'
 dump=$1
 exec 9>shared/deployment.lock && flock 9   # no deployment can start meanwhile
 readlink current                           # the release the dump belongs to
-dbid() { bin/angelware run --rm --no-deps -T pg-client sh -c 'exec psql -XAt -d "$PGURL" -c "select system_identifier, current_database() from pg_control_system()"' < /dev/null; }
 bin/angelware stop angelware
 bin/angelware up -d --no-build --wait postgres
 test "$(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' angelware-postgres-1)" = "angelware_postgres "
-test "$(dbid)" = "$(cat "$(dirname "$dump")/database")"   # the database the dump came from
+# The dump came from this bundled database (not a URL override elsewhere).
+test "$(bin/angelware exec -T postgres psql -XAt -U angelware -d angelware \
+  -c 'select system_identifier, current_database() from pg_control_system()' < /dev/null)" \
+  = "$(cat "$(dirname "$dump")/database")"
 bin/angelware exec -T postgres pg_restore --list < "$dump" > /dev/null
 bin/angelware exec -T postgres dropdb -U angelware --if-exists angelware < /dev/null
 bin/angelware exec -T postgres createdb -U angelware angelware < /dev/null

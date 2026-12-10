@@ -83,17 +83,23 @@ services:
     network_mode: host
     environment:
       ANGELWARE_DATABASE_URL: *database-url
-    # Moves the URL's percent-encoded password into PGPASSWORD, out of every client's arguments.
+    # Moves the URL's percent-encoded password into PGPASSWORD, out of every client's arguments;
+    # a password in the query string is refused rather than passed on.
     entrypoint:
       - bash
       - -euc
       - |
         url=$$ANGELWARE_DATABASE_URL rest=$${ANGELWARE_DATABASE_URL#*://}
         unset ANGELWARE_DATABASE_URL
+        if [[ $${url,,} == *[?\&]password=* ]]; then
+          echo 'pg-client: put the password before the @ in ANGELWARE_DATABASE_URL' >&2
+          exit 2
+        fi
         if [[ $$rest == *@* && $${rest%%@*} == *:* ]]; then
           auth=$${rest%%@*} pw=$${auth#*:}
           pw=$${pw//\\/\\\\}
-          export PGPASSWORD="$$(printf '%b' "$${pw//%/\\x}")"
+          PGPASSWORD="$$(printf '%b.' "$${pw//%/\\x}")"
+          export PGPASSWORD=$${PGPASSWORD%.}
           url=$${url%%://*}://$${auth%%:*}@$${rest#*@}
         fi
         export PGURL=$$url
