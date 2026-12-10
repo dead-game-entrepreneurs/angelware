@@ -110,27 +110,40 @@ func New(rt *service.Runtime, mail Notifier, o Options) *Service {
 // connection to it ends, and announces them offline when they leave every title.
 func (s *Service) closed(ctx context.Context, c *service.Conn) {
 	ctx = context.WithoutCancel(ctx)
-	me := c.UserID()
-	// Decide and clear under the invitation lock, so a replacement connection's
-	// new invitation (map entry or notification) is never withdrawn by this
-	// close; the timeout bounds how long a stalled store can hold the lock.
-	ctx, cancel := context.WithTimeout(ctx, storage.Timeout)
-	defer cancel()
-	s.mu.Lock()
-	if s.rt.Presence == nil || len(s.rt.Presence.In(s.rt, me)) == 0 {
-		for key := range s.invites {
-			if key[0] != me {
-				continue
-			}
-			delete(s.invites, key)
-			if err := s.mail.Clear(ctx, key[1], me, mailbox.Invite); err != nil {
-				s.rt.Log.Error("clear disconnected host invitation", "err", err)
-			}
-		}
-	}
-	s.mu.Unlock()
+	s.withdrawInvitations(ctx, c.UserID())
 	if c.LastOnline() {
 		s.announce(ctx, c, mailbox.FriendOffline)
+	}
+}
+
+// cleanupTimeout bounds how long a stalled store can hold the invitation lock.
+var cleanupTimeout = storage.Timeout
+
+// withdrawInvitations decides and clears under the invitation lock, so a
+// replacement connection's new invitation (map entry or notification) is never
+// withdrawn by an old close. Other holders of the lock are in-memory, so the
+// wait for it is bounded by the same timeout.
+func (s *Service) withdrawInvitations(ctx context.Context, me uint64) {
+	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+	defer cancel()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rt.Presence != nil && len(s.rt.Presence.In(s.rt, me)) > 0 {
+		return
+	}
+	failed := false
+	for key := range s.invites {
+		if key[0] != me {
+			continue
+		}
+		delete(s.invites, key)
+		if failed {
+			continue // stale notifications stay; answering them finds no invitation
+		}
+		if err := s.mail.Clear(ctx, key[1], me, mailbox.Invite); err != nil {
+			s.rt.Log.Error("clear disconnected host invitation", "err", err)
+			failed = true
+		}
 	}
 }
 
