@@ -31,7 +31,7 @@ DOCUMENTATION_NETWORKS = tuple(ipaddress.IPv4Network(value) for value in
                               "10.254.0.0/16",
                               # The community DNAS replacement players are told to use (README).
                               "45.7.228.197/32"))
-# README and documentation images: docs/assets/*.jpg|*.png whose bytes are that format.
+# README and documentation images: docs/images/*.jpg|*.png whose bytes are that format.
 IMAGE_SIGNATURES = {".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".png": b"\x89PNG\r\n\x1a\n"}
 FORBIDDEN_SUFFIXES = (".pem", ".key", ".pfx", ".p12", ".iso", ".ps2", ".pcap", ".pcapng", ".log", ".raw", ".pyc", ".bin", ".irx", ".img", ".elf", ".pac", ".arc", ".dump", ".gpr", ".gbf", ".prp")
 
@@ -56,7 +56,7 @@ def inspect(path: Path) -> list[tuple[int, str]]:
     if path.is_symlink():
         return [(0, "symlink requires separate review")]
     signature = IMAGE_SIGNATURES.get(path.suffix.lower())
-    if signature and path.parent.name == "assets" and path.parent.parent.name == "docs":
+    if signature and path.parent.name == "images" and path.parent.parent.name == "docs":
         with path.open("rb") as image:
             if image.read(len(signature)) == signature:
                 return []

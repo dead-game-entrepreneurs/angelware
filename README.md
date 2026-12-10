@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/angelware-logo.png" alt="AngelWare" width="480"></p>
+<p align="center"><img src="docs/images/angelware-logo.png" alt="AngelWare" width="480"></p>
 
 # AngelWare
 
@@ -28,6 +28,7 @@ not a new server.
 - [Service reference](docs/services/README.md): what each service does and which tasks it answers
 - [Connecting a game](docs/playing.md): what works in each game, and client setup
 - [Deployment](docs/deployment.md): configuration, connection modes, automatic deployment, backups
+- [Ports and packet identification](docs/ports.md)
 - [Logging](docs/logging.md)
 - Per-game protocol notes: `docs/games/<key>/`
 
@@ -131,7 +132,7 @@ server=/dnas.playstation.org/45.7.228.197
 | Relay (any game in `relay` or `adaptive` mode) | — | 20000-20199 |
 
 PostgreSQL listens on loopback only. Behind NAT, forward these ports to the
-server's bind address.
+server's bind address. [Ports](docs/ports.md) explains how titles share them.
 
 ### Connection modes
 

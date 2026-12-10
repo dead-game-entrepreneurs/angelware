@@ -12,6 +12,13 @@ start with a u32 status (700 OK, 701 failed, 704 bad account, 707 name exists).
 | `0x0A` login: 8-byte user id the client derived from the typed name | `0x0B` ticket encrypted with the account's Tiger(password) (`verify` mode) or `0x11` in the clear (`open` mode) |
 | `0x10` guest login (titles that opt in) | `0x11` ticket for a fresh random identity; no account is written |
 
+Login (read the account, issue the ticket) and password change or deletion
+(prove the password, change the account, revoke its tickets, close its
+connections) hold a per-user lock (`Sessions.LockUser`). So a deletion's
+cleanup reaches only the account it deleted, never a re-registered one, and a
+password is checked against the same account it changes. A login whose second
+read finds the login id on another account is refused.
+
 The ticket block carries the account's own user id, the title id, the name and
 the 24-byte lobby session key; the opaque lobby ticket after it is redeemed by
 the gateway. Both bind the title key and the wire dialect.

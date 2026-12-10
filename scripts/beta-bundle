@@ -10,7 +10,12 @@ import subprocess
 import tarfile
 
 REPO = Path(__file__).resolve().parents[1]
-COMPOSE = ['docker', 'compose', '-f', 'compose.yaml', '-f', 'compose.beta.yaml']
+# A deployed release (~/angelware-service/releases/<rev>) has no .env of its own:
+# use the host's bin/angelware and keep bundles outside the release.
+BASE = REPO.parent.parent
+DEPLOYED = REPO.parent.name == 'releases' and (BASE / 'bin' / 'angelware').is_file()
+COMPOSE = [str(BASE / 'bin' / 'angelware')] if DEPLOYED else \
+    ['docker', 'compose', '-f', 'compose.yaml', '-f', 'compose.beta.yaml']
 
 
 def timestamp(text):
@@ -41,7 +46,7 @@ def main():
     if args.since > args.until:
         parser.error('--since must precede --until')
     os.umask(0o077)
-    directory = REPO / 'work/beta-bundles'
+    directory = BASE / 'incidents' if DEPLOYED else REPO / 'work/beta-bundles'
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     output = args.output or directory / f'incident-{now:%Y%m%dT%H%M%SZ}.tar.gz'
     output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

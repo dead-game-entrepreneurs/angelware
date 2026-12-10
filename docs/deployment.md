@@ -1,16 +1,11 @@
 # Deployment and upgrades
 
-A push to `main` deploys to production automatically once CI passes
-([automatic deployment](#automatic-deployment)). Build and test the release before interrupting the running service. The legacy environment
-configuration still starts WWE and CoD BRO. Enabling OutRun requires the structured game
-configuration; see [network configuration](architecture.md#network-configuration) and the
-[OutRun patch setup](../patches/outrun2006/README.md). Family Feud, WSOP 2008 and Stacked
-also use structured configuration. The
-[single-IP example](../configs/single-ip.example.json) shares their SDK transport
-with WWE and OutRun's native discovery. Keep its common listener in adaptive mode
-when both Stacked and OutRun are enabled. Redirect each game's title-specific names
-and the four generic SDK discovery names listed in the README. Stacked adds no
-listening ports or database migration; its native gameplay uses peer UDP 4070.
+Production runs from `~/angelware-service` on the host and is updated by
+[automatic deployment](#automatic-deployment): a push to `main` that passes CI
+is built, backed up, started and checked, and rolled back if it does not become
+healthy. The legacy environment configuration still starts WWE and CoD BRO;
+every other title needs the structured game JSON (below). Redirect each game's
+DNS names and the shared SDK discovery names listed in the README.
 
 ## Configuration
 
@@ -126,7 +121,61 @@ prematch completion, not the later GSS address's reachability.
 
 Without `ANGELWARE_SVR_RELAY_REWRITE=on`, `adaptive` can help the lobby join, but the match still goes direct.
 
-## Automatic deployment
+## Listeners and ports
+
+[Ports and packet identification](ports.md) lists every listener and how
+titles share them. Defaults come from each title's definition; the game JSON
+can move a title's TCP and STUN ports or bind it to its own address.
+
+### Firewall
+
+Open TCP 3074, UDP 3074-3075, UDP 2273-2274 for CoD BRO, the relay range UDP
+20000-20199 when any title relays, and UDP 3658 for OutRun's native relay.
+PostgreSQL stays on loopback. Behind NAT, forward these ports to the bind
+address.
+
+## Start and inspect
+
+On the deployed host, `bin/angelware` is `docker compose` for the current
+release (project `angelware`, the shared `.env`, and the beta overlay when
+`shared/beta` exists):
+
+```sh
+cd ~/angelware-service
+bin/angelware ps                        # angelware turns healthy once its TCP listeners accept
+bin/angelware logs --since 10m angelware
+bin/angelware exec -T postgres psql -U angelware -d angelware -c 'select max(version) from angelware_migrations'
+```
+
+The healthcheck runs `angelware health`, which connects to every enabled TCP
+listener. In a plain checkout the same commands are `docker compose ...` with
+the repository's `compose.yaml` (add `-f compose.beta.yaml` for the beta
+overlay). Do not run Compose from another checkout on the production host: it
+is the same `angelware` project and would replace the running containers.
+
+## Persistence
+
+PostgreSQL (the `angelware_postgres` volume) holds accounts and their login
+ids, friends, friend requests, blocks and notifications, profiles, stats and
+player files ([shared accounts](architecture.md#shared-accounts)). Rooms,
+sessions, invitations and presence are transient and reset on restart. The beta
+capture service keeps its rotated captures in `angelware_beta-captures`. The
+`password_tiger` column is password-equivalent, so the database, its dumps and
+its backups are as private as passwords.
+
+## Backup and restore
+
+`bin/backup` takes a daily `pg_dump` into `backups/<timestamp>/angelware.dump`,
+checks it with `pg_restore --list` and keeps the fourteen newest;
+`/etc/cron.d/angelware-backup` runs it at 03:37 UTC, logging to
+`shared/backup.log`. It is Tubisoft's `bin/backup` with AngelWare's names. Each
+deployment also takes its own dump into `backups/pre-deploy-<timestamp>-<revision>/`
+before starting the new release, and keeps the ten newest. To restore one, use
+the procedure under [automatic deployment](#automatic-deployment).
+
+## Updating and rollback
+
+### Automatic deployment
 
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs when
 "Test and audit" ([`ci.yml`](../.github/workflows/ci.yml)) succeeds on a push to
@@ -222,27 +271,7 @@ comes, so a push whose CI finishes late cannot replace a newer deployment. A
 manual deploy is the same command over a normal SSH session:
 `git archive <revision> | ssh host 'SSH_ORIGINAL_COMMAND="deploy <revision>" /usr/local/sbin/angelware-deploy'`.
 
-## Manual upgrade (before automatic deployment)
-
-1. Record the running image ID and Git revision, preserve the current `.env` and game JSON
-   privately, and tag the old image for rollback. Keep these files outside Git.
-2. Fetch the intended commit with a clean working tree and build the production image.
-   Hosted beta installations must retain `compose.beta.yaml` and the capture service.
-3. Stop only `angelware` to prevent writes, then take a custom-format PostgreSQL backup:
-
-   ```sh
-   umask 077
-   mkdir -p work/backups
-   docker compose stop angelware
-   docker compose exec -T postgres pg_dump -U angelware -d angelware -Fc > work/backups/before-upgrade.dump
-   docker compose exec -T postgres pg_restore --list < work/backups/before-upgrade.dump > /dev/null
-   ```
-
-4. Start the built image with `docker compose up -d --no-build angelware capture` in beta
-   mode (omit `capture` for the base stack). PostgreSQL and unrelated game services stay up.
-5. Verify the listeners, discovery replies, auth/lobby routing and capture health. Check
-   the migration version (4) and the preserved account/profile/stat/file counts. A server smoke
-   test does not replace a retail console/emulator test against the hosted address.
+### Upgrading across a schema change
 
 Migrations are transactional and serialize through a PostgreSQL advisory lock. Existing WWE
 credentials become shared accounts; its profiles, stats and files remain scoped to `svr2007`.
@@ -263,20 +292,31 @@ requests sent both ways.
 
 The upgrade does not import a development database or test accounts.
 
-## Rollback
+### Rollback
 
-An old binary cannot use a schema newer than it supports. Keep the matching database backup, image and
-configuration together. If the rollout changed the schema, stop the new application, restore the complete
-pre-upgrade database into a clean database, restore the saved configuration and run the saved
-image. Merely switching the image back is insufficient after a schema change. For a release
-that keeps the existing schema, restore its image and configuration without replacing current
-gameplay data. Restore operations replace newer writes, so preserve an additional incident
-backup first if the new server accepted gameplay.
+An old binary refuses a schema newer than it supports. A release without a
+schema change rolls back by deploying the previous revision again (or retagging
+`angelware:rollback` as `angelware:local` and `bin/angelware up -d --no-build`);
+gameplay data stays. After a schema change, restore that deployment's
+pre-deploy dump together with the previous release, as described above. A
+restore replaces newer writes, so take an extra dump first if the new release
+accepted gameplay.
 
 ## Diagnostics
 
-For structured configuration, set `log_level` in the game JSON to `debug` for a hosted beta.
-Set `ANGELWARE_CAPTURE_EXTRA_UDP_PORTS=3658,4070` when OutRun's native relay and
+For structured configuration, set `log_level` in the game JSON (on the deployed
+host, `shared/configs/angelware.json`) to `debug` for a hosted beta; see
+[logging](logging.md) for what each level records. Set
+`ANGELWARE_CAPTURE_EXTRA_UDP_PORTS=3658,4070` in `shared/.env` when OutRun's native relay and
 Stacked are enabled (use only the needed ports for a smaller configuration). The
 [diagnostics runbook](beta-diagnostics.md) describes retention and private incident bundles.
 Raw captures, `.env` files, database dumps and recovered ticket/key material stay private.
+
+## Publication boundary
+
+The repository holds source, tests, documentation with documentation addresses
+(192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) and loopback, example
+configuration, the deploy script and research tools that read your own discs.
+It never holds `.env` files or the game JSON with real addresses, credentials or
+keys, database dumps, captures, logs, disc images, extracted game code or
+decompiler output. `tools/publication_audit.py --git` checks tracked files in CI.

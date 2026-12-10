@@ -35,6 +35,14 @@ shared behavior with no title hooks.
 | `stacked` | legacy, name as typed | 33-byte addresses, 35 results, own reply codec | bootstrap and account check | own handler on shared reads | own codec, poll only, own fetch handler | renumbered tasks, I32 presence | — | — | adaptive, discovery v1 | service 33 (tournaments, empty) |
 | `codbro` | — | — | — | — | — | — | — | — | relay, discovery v1 | — |
 
+## Tests
+
+Each service page ends with where its tests live. Wire-level suites run whole
+titles through `tests/support/titletest` (`tests/games/<key>`, `tests/server`);
+storage behaviour is in `tests/storage` on both stores; service internals that
+need unexported state stay next to the code (`internal/service/...`). See
+[Tests](../architecture.md#tests).
+
 ## Adding a title
 
 See [Adding a title](../architecture.md#adding-a-title).
