@@ -91,7 +91,8 @@ services:
       - |
         url=$$ANGELWARE_DATABASE_URL rest=$${ANGELWARE_DATABASE_URL#*://}
         unset ANGELWARE_DATABASE_URL
-        if [[ $${url,,} == *[?\&]password=* ]]; then
+        query=$${rest##*@} query=$${query#*\?}
+        if [[ $${rest##*@} == *\?* && "&$${query,,}" == *'&password='* ]]; then
           echo 'pg-client: put the password before the @ in ANGELWARE_DATABASE_URL' >&2
           exit 2
         fi
