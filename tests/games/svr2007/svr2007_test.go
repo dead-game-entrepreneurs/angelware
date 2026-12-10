@@ -208,7 +208,8 @@ func TestFriendsMailboxAndPresence(t *testing.T) {
 	guest.Conn.Close()
 	m = host.Push()
 	require.EqualValues(t, 10, m[0].Int, "offline push %v", m)
-	titletest.LoginGateway(t, s, "guest", "guestpw")
+	// Presence starts with the first task, which proves the session key.
+	titletest.LoginGateway(t, s, "guest", "guestpw").Fetch(9)
 	m = host.Push()
 	require.EqualValues(t, 9, m[0].Int, "online push %v", m)
 	require.Equal(t, guestID, m[5].Int, "online push %v", m)
@@ -221,6 +222,7 @@ func TestRepeatedAndCrossedFriendRequests(t *testing.T) {
 	}
 	annID, bobID := dwcrypto.UserID([]byte("ann")), dwcrypto.UserID([]byte("bob"))
 	ann := titletest.LoginGateway(t, s, "ann", "annpw")
+	ann.Fetch(0) // pushes start once a task proves the session key
 	bob := titletest.LoginGateway(t, s, "bob", "bobpw")
 	bob.Task(9, 1, 1, u8(0), u64(annID))
 	ann.Push()                           // the request
@@ -437,7 +439,9 @@ func TestChangePasswordAndDeleteAccount(t *testing.T) {
 	require.NotEqualValues(t, 700, code, "password changed without the old password")
 	_, code = titletest.Status(t, titletest.Dial(t, s).RoundTrip(changePassword("pat", "old", "new")))
 	require.EqualValues(t, 700, code, "change password %d", code)
-	titletest.LoginGateway(t, s, "pat", "new") // the new password decrypts the login ticket
+	open := titletest.LoginGateway(t, s, "pat", "new") // the new password decrypts the login ticket
+	open.Fetch(1)
+	idle := titletest.LoginGateway(t, s, "pat", "new") // ticket redeemed, no task yet
 
 	_, code = titletest.Status(t, titletest.Dial(t, s).RoundTrip(deleteAccount("pat", "old")))
 	require.NotEqualValues(t, 700, code, "deleted with the old password")
@@ -447,6 +451,18 @@ func TestChangePasswordAndDeleteAccount(t *testing.T) {
 	require.EqualValues(t, 700, code, "delete %d", code)
 	_, err := st.Account(context.Background(), dwcrypto.UserID([]byte("pat")))
 	require.Error(t, err, "account still there")
+
+	// The id can be registered again, so nothing issued to the deleted account
+	// may act on the new one: open connections close and its tickets die.
+	open.WaitClosed()
+	_, err = idle.Conn.Write(idle.TaskFrame(6, 2, 1, u8(0), bitbuf.Int(bitbuf.U32, 0), bitbuf.Int(bitbuf.U32, 20)))
+	require.NoError(t, err)
+	idle.WaitClosed()
+	titletest.Dial(t, s).RoundTrip(titletest.Signup("pat", "again"))
+	replay := titletest.Dial(t, s)
+	_, err = replay.Conn.Write(open.Hello)
+	require.NoError(t, err)
+	replay.WaitClosed()
 }
 
 func TestVerifyString(t *testing.T) {

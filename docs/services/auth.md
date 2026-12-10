@@ -8,7 +8,7 @@ start with a u32 status (700 OK, 701 failed, 704 bad account, 707 name exists).
 | Request | Answer |
 | --- | --- |
 | `0x00` create account: 0x60-byte block (magic, name, Tiger(password)) under the fixed signup key | creates the account with the title's user id and every other title's login id for the name; 707 when the name or any of those ids is taken |
-| `0x02` change password, `0x06` delete account: a block encrypted with the current Tiger(password) | proves the password, then changes it or deletes the account and its data in every title |
+| `0x02` change password, `0x06` delete account: a block encrypted with the current Tiger(password) | proves the password, then changes it, or deletes the account and its data in every title, revokes its tickets and closes its open gateway connections |
 | `0x0A` login: 8-byte user id the client derived from the typed name | `0x0B` ticket encrypted with the account's Tiger(password) (`verify` mode) or `0x11` in the clear (`open` mode) |
 | `0x10` guest login (titles that opt in) | `0x11` ticket for a fresh random identity; no account is written |
 

@@ -79,6 +79,8 @@ type Service struct {
 	Protocol frame.Protocol
 	Store    storage.Store
 	Sessions *service.Sessions
+	// Presence lets account deletion close the player's open connections.
+	Presence *service.Presence
 	Mode     Mode
 	Log      *slog.Logger
 	// AllowGuest enables the SDK's anonymous login protocol for this title only.
@@ -267,7 +269,14 @@ func (s *Service) accountChange(ctx context.Context, log *slog.Logger, msgType u
 	if err := s.Store.DeleteAccount(ctx, userID); err != nil {
 		return frame.Frame{}, err
 	}
-	log.Info("account deleted", "name", acct.Name, "user", fmt.Sprintf("%016x", userID))
+	// The id can be registered again; nothing issued to the old account may
+	// act on the new one's shared friends and mail.
+	tickets, closed := s.Sessions.RevokeUser(userID), 0
+	if s.Presence != nil {
+		closed = s.Presence.Disconnect(userID)
+	}
+	log.Info("account deleted", "name", acct.Name, "user", fmt.Sprintf("%016x", userID),
+		"tickets_revoked", tickets, "connections_closed", closed)
 	return reply(statusOK)
 }
 

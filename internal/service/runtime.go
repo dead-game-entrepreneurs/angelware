@@ -204,6 +204,16 @@ func (p *Presence) Conns(user uint64) []*Conn {
 	return append([]*Conn(nil), p.conns[user]...)
 }
 
+// Disconnect closes every gateway connection a player has, in any title, and
+// returns how many there were. Their close hooks run as each one ends.
+func (p *Presence) Disconnect(user uint64) int {
+	conns := p.Conns(user)
+	for _, c := range conns {
+		c.client.Close()
+	}
+	return len(conns)
+}
+
 // In returns a player's connections to one title, oldest first.
 func (p *Presence) In(rt *Runtime, user uint64) []*Conn {
 	var out []*Conn

@@ -21,9 +21,17 @@ and title utilities (12). STUN discovery and the DemonWare relay run on UDP.
   arguments), writes replies in order and keeps a bounded outbox (64 frames; a
   client that stops reading loses pushes, which stay in its mailbox). `Reply`,
   `ErrorReply` and `ListReply` build the shared reply envelope.
+  The ticket crosses the network in the clear, so the title's runtime opens
+  (the player comes online and can receive pushes) only when the first task
+  decrypts and verifies under the session key, and only if the ticket is still
+  valid then. Server frames, pushes included, are not encrypted: the PS2
+  clients accept them in the clear, and whether they accept encrypted pushes
+  is unverified.
 - **Sessions**: login tickets issued by auth and redeemed by the gateway. A
   ticket binds the account (or guest), the title key, the wire title id and the
-  wire dialect (legacy or MMP3).
+  wire dialect (legacy or MMP3). Deleting an account revokes its tickets and
+  closes its open gateway connections in every title, because its user id can
+  be registered again.
 - **Runtime**: one enabled title's lobby services. Handlers are registered by
   service number while the title is assembled; a task for a service nobody
   registered gets an error reply. Open and close hooks run in registration

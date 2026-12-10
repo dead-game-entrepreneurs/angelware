@@ -119,6 +119,7 @@ func TestMixedCaseAccountSignsInWhereTitlesHashNamesDifferently(t *testing.T) {
 	_, code = titletest.Status(t, titletest.DialMMP3(t, s).Exchange(titletest.MMP3Signup("OtherCase", "pw2")))
 	require.EqualValues(t, 700, code, "WSOP signup failed")
 	watcher := titletest.LoginGatewayFor(t, s, svr2007.TitleID, "OtherCase", "pw2")
+	watcher.Fetch(0)
 	poker := titletest.OpenMMP3(t, s, "MixedCase", "pw")
 	poker.Task(8, 1, bitbuf.Int(bitbuf.U8, 0))
 	otherID := auth.FoldedNameID([]byte("OtherCase"))
@@ -213,4 +214,38 @@ func TestStatsAnswerALoginIDWithTheAccountsRows(t *testing.T) {
 	r = wwe.Task(4, 4, 3, u8(0), board, u64(auth.FoldedNameID([]byte("PokerFace"))))
 	n, _ = r.U32()
 	require.Zero(t, n, "delete by the login id removed the account's row")
+}
+
+// The lobby ticket crosses the network in the clear. Replaying a player's
+// hello without their session key must not make anyone online or receive mail.
+func TestReplayedTicketWithoutTheKeyGetsNoPresenceOrPushes(t *testing.T) {
+	s, _ := titletest.MultiTCP(t)
+	for _, name := range []string{"player", "friend"} {
+		_, code := titletest.Status(t, titletest.Dial(t, s).RoundTrip(titletest.SignupFor(svr2007.TitleID, name, "pw")))
+		require.EqualValues(t, 700, code, "signup failed")
+	}
+	playerID := dwcrypto.UserID([]byte("player"))
+	player := titletest.LoginGatewayFor(t, s, svr2007.TitleID, "player", "pw")
+	friend := titletest.LoginGatewayFor(t, s, svr2007.TitleID, "friend", "pw")
+	replay := titletest.Dial(t, s)
+	_, err := replay.Conn.Write(player.Hello)
+	require.NoError(t, err)
+
+	friend.Task(9, 1, 1, u8(0), u64(playerID))
+	select {
+	case f := <-replay.Pushes:
+		require.Failf(t, "push reached a connection that never proved the key", "%x", f.Payload)
+	case f := <-player.Pushes:
+		require.Failf(t, "push reached the player before their first task", "%x", f.Payload)
+	case <-time.After(100 * time.Millisecond):
+	}
+	msgs := player.Fetch(1)
+	require.Len(t, msgs, 1, "the request waits in the mailbox")
+	friend.Task(9, 2, 12, u8(0), u64(playerID), bitbuf.Int(bitbuf.U32, 4), bitbuf.Bytes(bitbuf.Blob, []byte("gg")), bitbuf.Int(bitbuf.U32, 0))
+	require.EqualValues(t, 8, player.Push()[0].Int, "a player who proved the key gets pushes")
+	select {
+	case f := <-replay.Pushes:
+		require.Failf(t, "push reached the replayed ticket", "%x", f.Payload)
+	case <-time.After(100 * time.Millisecond):
+	}
 }

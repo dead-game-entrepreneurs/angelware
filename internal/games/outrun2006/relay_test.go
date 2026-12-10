@@ -25,6 +25,7 @@ func (relayTestClient) RemoteAddr() net.Addr {
 func (relayTestClient) Log() *slog.Logger          { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 func (relayTestClient) Send(uint8, []byte) error   { return nil }
 func (relayTestClient) TrySend(uint8, []byte) bool { return true }
+func (relayTestClient) Close() error               { return nil }
 
 type noopLobby struct{}
 

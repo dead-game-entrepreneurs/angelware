@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,8 @@ type Client interface {
 	Log() *slog.Logger
 	Send(uint8, []byte) error
 	TrySend(uint8, []byte) bool
+	// Close ends the connection; the gateway then closes its handler.
+	Close() error
 }
 
 // GatewayHandler serves one opened gateway connection.
@@ -62,8 +65,10 @@ type link struct {
 	conn        net.Conn
 	log         *slog.Logger
 	sess        Session
-	handler     GatewayHandler
-	out         chan outbound // frames for the writer goroutine
+	app         Application
+	ticket      []byte
+	handler     GatewayHandler // opened once the client proves the session key
+	out         chan outbound  // frames for the writer goroutine
 	done        chan struct{}
 	protocol    frame.Protocol
 	transaction uint64
@@ -103,8 +108,14 @@ func (g *Gateway) Serve(ctx context.Context, nc net.Conn, r *bufio.Reader, hello
 		c.log.Warn("game not enabled", "game", c.sess.Game)
 		return
 	}
-	c.handler = app.Open(ctx, c)
-	defer c.handler.Close(context.WithoutCancel(ctx))
+	// The ticket travels in the clear, so the title's runtime (presence,
+	// pushes) opens only after a task decrypts and verifies under the key.
+	c.app = app
+	defer func() {
+		if c.handler != nil {
+			c.handler.Close(context.WithoutCancel(ctx))
+		}
+	}()
 	for {
 		f, err := c.protocol.Read(r)
 		if err != nil {
@@ -132,7 +143,7 @@ func (c *link) hello(f frame.Frame) error {
 	if !ok || sess.Protocol != f.Protocol {
 		return fmt.Errorf("unknown or expired ticket")
 	}
-	c.sess = sess
+	c.sess, c.ticket = sess, bytes.Clone(ticket)
 	c.log = c.log.With("user", fmt.Sprintf("%016x", sess.UserID), "name", sess.Name, "game", sess.Game)
 	c.log.Info("gateway connected")
 	return nil
@@ -158,6 +169,15 @@ func (c *link) handle(ctx context.Context, f frame.Frame) error {
 	service, payload, err := c.protocol.OpenClient(plain, c.sess.Key)
 	if err != nil {
 		return err
+	}
+	if c.handler == nil {
+		// A ticket revoked since hello (the account was deleted) opens nothing.
+		if _, ok := c.gw.Sessions.Redeem(c.ticket); !ok {
+			c.conn.Close()
+			return fmt.Errorf("ticket revoked before first task")
+		}
+		c.handler = c.app.Open(ctx, c)
+		c.log.Debug("gateway session key proven")
 	}
 	r, err := bitbuf.NewReader(payload)
 	if err != nil {
@@ -280,3 +300,4 @@ func (c *link) UserID() uint64 { return c.sess.UserID }
 func (c *link) Session() Session     { return c.sess }
 func (c *link) RemoteAddr() net.Addr { return c.conn.RemoteAddr() }
 func (c *link) Log() *slog.Logger    { return c.log }
+func (c *link) Close() error         { return c.conn.Close() }

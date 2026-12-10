@@ -72,6 +72,9 @@ type Client struct {
 	Conn         net.Conn
 	Pushes       chan frame.Frame
 	SignedStatus bool // the title's SDK sends I32 task status codes
+	// Hello is the gateway hello the client sent: the ticket travels in it
+	// in the clear, as a network observer would see it.
+	Hello []byte
 
 	t       testing.TB
 	replies chan frame.Frame
@@ -147,15 +150,7 @@ func (c *Client) Task(service, slot, id uint8, args ...bitbuf.Field) *bitbuf.Rea
 // TaskStatus sends a task and returns the reply after its error code.
 func (c *Client) TaskStatus(service, slot, id uint8, args ...bitbuf.Field) (*bitbuf.Reader, uint32) {
 	c.t.Helper()
-	payload := bitbuf.NewWriter(true).U8(slot).U8(0).U8(id).Fields(args).Raw(make([]byte, 4)).Bytes()
-	body := binary.LittleEndian.AppendUint32(nil, frame.Magic)
-	body = append(append(body, service), payload...)
-	body = append(body, make([]byte, (8-len(body)%8)%8)...)
-	ct, _ := dwcrypto.Encrypt(c.key, dwcrypto.SeedIV(c.seed), body)
-	out := binary.LittleEndian.AppendUint16(nil, uint16(len(ct)+5))
-	out = binary.LittleEndian.AppendUint32(append(out, 1), c.seed)
-	c.seed++
-	f := c.RoundTrip(append(out, ct...))
+	f := c.RoundTrip(c.TaskFrame(service, slot, id, args...))
 	r, _ := bitbuf.NewReader(f.Payload)
 	gotSlot, _ := r.U8()
 	r.U8()
@@ -169,6 +164,19 @@ func (c *Client) TaskStatus(service, slot, id uint8, args ...bitbuf.Field) (*bit
 	require.NoError(c.t, err, "invalid status type")
 	require.Equal(c.t, want, status.Type, "invalid status type: got %d want %d", status.Type, want)
 	return r, uint32(status.Int)
+}
+
+// TaskFrame encrypts a lobby task under the session key without sending it.
+func (c *Client) TaskFrame(service, slot, id uint8, args ...bitbuf.Field) []byte {
+	payload := bitbuf.NewWriter(true).U8(slot).U8(0).U8(id).Fields(args).Raw(make([]byte, 4)).Bytes()
+	body := binary.LittleEndian.AppendUint32(nil, frame.Magic)
+	body = append(append(body, service), payload...)
+	body = append(body, make([]byte, (8-len(body)%8)%8)...)
+	ct, _ := dwcrypto.Encrypt(c.key, dwcrypto.SeedIV(c.seed), body)
+	out := binary.LittleEndian.AppendUint16(nil, uint16(len(ct)+5))
+	out = binary.LittleEndian.AppendUint32(append(out, 1), c.seed)
+	c.seed++
+	return append(out, ct...)
 }
 
 // Fetch reads the mailbox (service 6 task 1) and returns each message's fields.
@@ -260,9 +268,26 @@ func LoginGatewayFor(t testing.TB, s *server.TCP, title uint32, name, password s
 	g := Dial(t, s)
 	g.key = block[97:121]
 	hello := bitbuf.NewWriter(false).U32(binary.LittleEndian.Uint32(block[5:])).U32(seed).Raw(ticket)
-	_, err = g.Conn.Write(frame.Plain(service.MsgHello, hello.Bytes()))
+	g.Hello = frame.Plain(service.MsgHello, hello.Bytes())
+	_, err = g.Conn.Write(g.Hello)
 	require.NoError(t, err)
 	return g
+}
+
+// WaitClosed fails the test unless the server closes the connection soon.
+func (c *Client) WaitClosed() {
+	c.t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case _, ok := <-c.replies:
+			if !ok {
+				return
+			}
+		case <-deadline:
+			require.Fail(c.t, "server kept the connection open")
+		}
+	}
 }
 
 // GuestGateway signs in to Family Feud anonymously and returns the gateway

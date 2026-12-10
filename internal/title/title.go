@@ -120,5 +120,5 @@ func Assemble(env Env, l Lobby) *service.Runtime {
 
 // Auth is the title's auth service with the process-wide settings filled in.
 func Auth(env Env, titleID uint32, protocol frame.Protocol) *auth.Service {
-	return &auth.Service{Game: env.Info.Key, TitleID: titleID, Protocol: protocol, Store: env.Store, Sessions: env.Sessions, Mode: env.AuthMode, Log: env.Log}
+	return &auth.Service{Game: env.Info.Key, TitleID: titleID, Protocol: protocol, Store: env.Store, Sessions: env.Sessions, Presence: env.Presence, Mode: env.AuthMode, Log: env.Log}
 }

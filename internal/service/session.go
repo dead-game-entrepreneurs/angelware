@@ -92,3 +92,18 @@ func (r *Sessions) Redeem(ticket []byte) (Session, bool) {
 	}
 	return s, true
 }
+
+// RevokeUser forgets every ticket issued to a user, so none can open a new
+// gateway connection; it returns how many there were.
+func (r *Sessions) RevokeUser(userID uint64) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for k, v := range r.sessions {
+		if v.UserID == userID {
+			delete(r.sessions, k)
+			n++
+		}
+	}
+	return n
+}
