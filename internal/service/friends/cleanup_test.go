@@ -75,6 +75,30 @@ func TestStalledInvitationCleanupTimesOutAndStillAnnounces(t *testing.T) {
 	assert.EqualValues(t, 1, m.clears.Load(), "clearing stops after the first timeout")
 	assert.Empty(t, s.invites, "the host's invitations are withdrawn")
 	assert.EqualValues(t, 1, pushed.Load(), "the friend still hears the host went offline")
-	s.mu.Lock() // the lock is free again
-	s.mu.Unlock()
+	require.True(t, s.acquire(ctx), "the lock is free again")
+	s.release()
+}
+
+// Another holder keeps the invitation lock: cleanup gives up at the timeout
+// instead of waiting, and leaves the invitations for a later close.
+func TestInvitationCleanupGivesUpABusyLock(t *testing.T) {
+	saved := cleanupTimeout
+	cleanupTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { cleanupTimeout = saved })
+	ctx := context.Background()
+	rt := &service.Runtime{Key: "test", Store: storage.NewMemory(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Presence: service.NewPresence()}
+	m := &stallingMail{}
+	s := New(rt, m, Options{})
+	s.invites[[2]uint64{1, 2}] = invite{session: make([]byte, 8)}
+	require.True(t, s.acquire(ctx))
+	defer s.release()
+	done := make(chan struct{})
+	go func() { s.withdrawInvitations(ctx, 1); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		require.FailNow(t, "cleanup waited past its timeout for the lock")
+	}
+	assert.Zero(t, m.clears.Load())
+	assert.Len(t, s.invites, 1)
 }

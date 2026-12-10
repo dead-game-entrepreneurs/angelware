@@ -5,7 +5,6 @@ package friends
 import (
 	"bytes"
 	"context"
-	"sync"
 	"time"
 
 	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
@@ -89,14 +88,14 @@ type Service struct {
 	rt      *service.Runtime
 	mail    Notifier
 	o       Options
-	mu      sync.Mutex
+	lock    chan struct{} // guards invites; acquire gives up when its context ends
 	invites map[[2]uint64]invite
 }
 
 // New adds friends to rt: register Handle for lobby service 9. It announces
 // presence to online friends when a player comes online or goes offline.
 func New(rt *service.Runtime, mail Notifier, o Options) *Service {
-	s := &Service{rt: rt, mail: mail, o: o, invites: map[[2]uint64]invite{}}
+	s := &Service{rt: rt, mail: mail, o: o, invites: map[[2]uint64]invite{}, lock: make(chan struct{}, 1)}
 	rt.OnOpen(func(ctx context.Context, c *service.Conn) {
 		if c.FirstOnline() {
 			s.announce(ctx, c, mailbox.FriendOnline)
@@ -116,18 +115,21 @@ func (s *Service) closed(ctx context.Context, c *service.Conn) {
 	}
 }
 
-// cleanupTimeout bounds how long a stalled store can hold the invitation lock.
+// cleanupTimeout bounds the whole cleanup: waiting for the invitation lock and
+// the store calls made while holding it.
 var cleanupTimeout = storage.Timeout
 
 // withdrawInvitations decides and clears under the invitation lock, so a
 // replacement connection's new invitation (map entry or notification) is never
-// withdrawn by an old close. Other holders of the lock are in-memory, so the
-// wait for it is bounded by the same timeout.
+// withdrawn by an old close.
 func (s *Service) withdrawInvitations(ctx context.Context, me uint64) {
 	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
 	defer cancel()
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if !s.acquire(ctx) {
+		s.rt.Log.Error("withdraw invitations: invitation lock busy", "err", ctx.Err())
+		return
+	}
+	defer s.release()
 	if s.rt.Presence != nil && len(s.rt.Presence.In(s.rt, me)) > 0 {
 		return
 	}
@@ -324,7 +326,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 			return service.Reply(t, nil)
 		}
 		inv := invite{session: firstBlob(args)}
-		if len(inv.session) != 8 || !s.setInvite(me, other, inv) {
+		if len(inv.session) != 8 || !s.setInvite(ctx, me, other, inv) {
 			return service.Reply(t, nil)
 		}
 		clear(me, other, mailbox.Invite)
@@ -333,7 +335,7 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 		s.mail.Notify(ctx, m)
 	case InviteAccept, InviteReject:
 		clear(other, me, mailbox.Invite)
-		inv, pending := s.takeInvite(other, me)
+		inv, pending := s.takeInvite(ctx, other, me)
 		if !pending {
 			return service.Reply(t, nil)
 		}
@@ -367,9 +369,22 @@ func (s *Service) befriend(ctx context.Context, c *service.Conn, a, b uint64) bo
 	return made
 }
 
-func (s *Service) setInvite(from, to uint64, inv invite) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Service) acquire(ctx context.Context) bool {
+	select {
+	case s.lock <- struct{}{}:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (s *Service) release() { <-s.lock }
+
+func (s *Service) setInvite(ctx context.Context, from, to uint64, inv invite) bool {
+	if !s.acquire(ctx) {
+		return false
+	}
+	defer s.release()
 	if previous, ok := s.invites[[2]uint64{from, to}]; ok && bytes.Equal(previous.session, inv.session) {
 		return false
 	}
@@ -378,9 +393,11 @@ func (s *Service) setInvite(from, to uint64, inv invite) bool {
 	return true
 }
 
-func (s *Service) takeInvite(from, to uint64) (invite, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Service) takeInvite(ctx context.Context, from, to uint64) (invite, bool) {
+	if !s.acquire(ctx) {
+		return invite{}, false
+	}
+	defer s.release()
 	key := [2]uint64{from, to}
 	inv, ok := s.invites[key]
 	if !ok || inv.answered {
