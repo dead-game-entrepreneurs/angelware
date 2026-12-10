@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/service"
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
@@ -117,4 +118,47 @@ func TestInvitationCleanupGivesUpABusyLock(t *testing.T) {
 		return len(s.invites) == 0
 	}, 2*time.Second, 10*time.Millisecond, "the retry withdraws the invitations")
 	assert.EqualValues(t, 1, m.clears.Load())
+}
+
+type countingMail struct{ notified, cleared atomic.Int32 }
+
+func (m *countingMail) Notify(context.Context, storage.Message) { m.notified.Add(1) }
+func (m *countingMail) Clear(context.Context, uint64, uint64, uint32) error {
+	m.cleared.Add(1)
+	return nil
+}
+
+// An answer that cannot get the invitation lock fails and leaves the
+// invitation and its notification in place, so the player can answer again.
+func TestAnswerOnABusyLockFailsAndStaysAnswerable(t *testing.T) {
+	ctx := context.Background()
+	rt := &service.Runtime{Key: "test", Store: storage.NewMemory(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Presence: service.NewPresence()}
+	m := &countingMail{}
+	s := New(rt, m, Options{})
+	s.invites[[2]uint64{1, 2}] = invite{session: make([]byte, 8)}
+	guest := rt.Open(ctx, quietClient{service.Session{UserID: 2, Name: "guest"}}).(*service.Conn)
+	answer := func(ctx context.Context) uint64 {
+		args, err := bitbuf.NewReader(bitbuf.NewWriter(true).Fields([]bitbuf.Field{bitbuf.Int(bitbuf.U8, 0), bitbuf.Int(bitbuf.U64, 1)}).Bytes())
+		require.NoError(t, err)
+		reply, err := bitbuf.NewReader(s.Handle(ctx, guest, service.Task{Service: service.Friends, ID: InviteAccept, Args: args}))
+		require.NoError(t, err)
+		reply.U8()
+		reply.U8()
+		status, err := reply.Field()
+		require.NoError(t, err)
+		return status.Int
+	}
+
+	require.True(t, s.acquire(ctx))
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	assert.NotZero(t, answer(short), "a busy lock fails the answer")
+	s.release()
+	assert.Zero(t, m.cleared.Load(), "the notification is kept")
+	assert.Zero(t, m.notified.Load())
+	assert.False(t, s.invites[[2]uint64{1, 2}].answered)
+
+	assert.Zero(t, answer(ctx), "answering again succeeds")
+	assert.EqualValues(t, 1, m.cleared.Load())
+	assert.EqualValues(t, 1, m.notified.Load(), "the host hears the answer")
 }

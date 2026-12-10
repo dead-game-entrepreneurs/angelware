@@ -336,7 +336,13 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 			return service.Reply(t, nil)
 		}
 		inv := invite{session: firstBlob(args)}
-		if len(inv.session) != 8 || !s.setInvite(ctx, me, other, inv) {
+		if len(inv.session) != 8 {
+			return service.Reply(t, nil)
+		}
+		if created, err := s.setInvite(ctx, me, other, inv); err != nil {
+			c.Log().Warn("invite: invitation lock busy", "err", err)
+			return service.ErrorReply(t, 1)
+		} else if !created {
 			return service.Reply(t, nil)
 		}
 		clear(me, other, mailbox.Invite)
@@ -344,8 +350,14 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 		m.Data = inv.session
 		s.mail.Notify(ctx, m)
 	case InviteAccept, InviteReject:
+		// Record the answer before clearing the notification, so a busy lock
+		// leaves the invitation to answer again.
+		inv, pending, err := s.takeInvite(ctx, other, me)
+		if err != nil {
+			c.Log().Warn("answer invitation: invitation lock busy", "err", err)
+			return service.ErrorReply(t, 1)
+		}
 		clear(other, me, mailbox.Invite)
-		inv, pending := s.takeInvite(ctx, other, me)
 		if !pending {
 			return service.Reply(t, nil)
 		}
@@ -390,30 +402,32 @@ func (s *Service) acquire(ctx context.Context) bool {
 
 func (s *Service) release() { <-s.lock }
 
-func (s *Service) setInvite(ctx context.Context, from, to uint64, inv invite) bool {
+// setInvite reports false for a repeat of the pending invitation, and an error
+// when the invitation lock stayed busy until ctx ended.
+func (s *Service) setInvite(ctx context.Context, from, to uint64, inv invite) (bool, error) {
 	if !s.acquire(ctx) {
-		return false
+		return false, ctx.Err()
 	}
 	defer s.release()
 	if previous, ok := s.invites[[2]uint64{from, to}]; ok && bytes.Equal(previous.session, inv.session) {
-		return false
+		return false, nil
 	}
 	inv.session = bytes.Clone(inv.session)
 	s.invites[[2]uint64{from, to}] = inv
-	return true
+	return true, nil
 }
 
-func (s *Service) takeInvite(ctx context.Context, from, to uint64) (invite, bool) {
+func (s *Service) takeInvite(ctx context.Context, from, to uint64) (invite, bool, error) {
 	if !s.acquire(ctx) {
-		return invite{}, false
+		return invite{}, false, ctx.Err()
 	}
 	defer s.release()
 	key := [2]uint64{from, to}
 	inv, ok := s.invites[key]
 	if !ok || inv.answered {
-		return invite{}, false
+		return invite{}, false, nil
 	}
 	inv.answered = true
 	s.invites[key] = inv
-	return inv, true
+	return inv, true, nil
 }
