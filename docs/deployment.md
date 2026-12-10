@@ -62,17 +62,24 @@ rm -f shared/recovery-required             # allow deployments again (only once 
 RESTORE
 ```
 
-with `current` and `angelware:local` pointing at the release that matches the
+The daily `bin/backup` archives (`backups/<timestamp>/`) may have been taken
+after a migration, so restore from the dump the failed deployment printed, with
+`current` and `angelware:local` pointing at the release that matches the
 dump (the previous image is `angelware:rollback`). A deploy that changes the
 image restarts the server, which disconnects everyone signed in; merge when a
 restart is acceptable.
 
 The host layout is `~/angelware-service/{releases/<revision>, current,
 shared/.env, shared/configs/angelware.json, shared/compose.local.yaml,
-shared/beta, bin/angelware, backups/}`. `bin/angelware` runs
+shared/beta, bin/angelware, bin/backup, backups/}`. `bin/angelware` runs
 `docker compose --project-name angelware --env-file shared/.env -f current/compose.yaml
 [-f current/compose.beta.yaml] -f shared/compose.local.yaml`, so the project,
 its PostgreSQL volume and the capture volume are the same as before the move.
+`bin/backup` takes a daily `pg_dump` into `backups/<timestamp>/angelware.dump`,
+checks it with `pg_restore --list` and keeps the fourteen newest (the deploy's
+`pre-deploy-*` dumps are kept separately); `/etc/cron.d/angelware-backup` runs it
+at 03:37 UTC, logging to `shared/backup.log`. It is Tubisoft's `bin/backup` with
+AngelWare's names.
 `shared/.env` sets `ANGELWARE_CONFIG=/etc/angelware/angelware.json` and
 `ANGELWARE_CONFIG_DIR` to the absolute `shared/configs` directory. To set it up
 on a new host, as the deploy user (in the `docker` group):
@@ -84,7 +91,8 @@ on a new host, as the deploy user (in the `docker` group):
    JSON 0644; with 0700 it exits with `permission denied` and never becomes
    healthy.
    Touch `shared/beta` for the beta capture service and debug log rotation.
-3. Install `bin/angelware` as above.
+3. Install `bin/angelware` and `bin/backup` as above, and the daily cron for
+   `bin/backup` as root-owned `/etc/cron.d/angelware-backup`.
 4. Install `deploy/angelware-deploy` as root-owned `/usr/local/sbin/angelware-deploy`.
 5. Deploy the first revision once by hand with the manual command below, so that
    `current` exists: a failed deployment rolls back to `current`, and the first
