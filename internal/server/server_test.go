@@ -30,7 +30,7 @@ func multiTCP(t *testing.T) *TCP {
 	sessions := service.NewSessions()
 	db := storage.NewMemoryDB()
 	presence := service.NewPresence()
-	tcp := &TCP{Auth: map[uint32]*auth.Service{}, Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{}, Log: log}, Log: log}
+	tcp := &TCP{Auth: map[uint32]*auth.Service{}, Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{}}, Log: log}
 	for _, d := range []title.Definition{svr2007.Definition(), outrun2006.Definition(), familyfeud.Definition(), wsop2008.Definition(), stacked.Definition()} {
 		r, err := d.Build(title.Env{Info: d.Info, Store: db.ForGame(d.Info.Key), Sessions: sessions, Presence: presence, AuthMode: auth.Verify, Log: log})
 		require.NoError(t, err)

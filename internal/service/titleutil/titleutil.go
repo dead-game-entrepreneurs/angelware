@@ -20,7 +20,7 @@ const titleVerifyString = 1
 func handle(_ context.Context, c *service.Conn, t service.Task) []byte {
 	if t.ID == titleVerifyString {
 		if fields, err := t.Args.Fields(); err == nil && len(fields) > 1 {
-			c.Log().Debug("string verified", "text", string(fields[1].Bytes))
+			c.Log().Debug("string verified", "length", len(fields[1].Bytes))
 		}
 		return service.Reply(t, []bitbuf.Field{bitbuf.Int(bitbuf.Bool, 1)})
 	}

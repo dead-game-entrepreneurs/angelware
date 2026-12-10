@@ -99,7 +99,7 @@ func (s *Server) initDiscovery() {
 	s.discovery = map[uint16]*Router{}
 	for version, log := range s.profiles {
 		if s.sdkVersion(version) {
-			log.Info("discovery uses shared SDK policy", "udp", []int{s.Port, s.AltPort}, "version", version, "mode", s.Mode)
+			log.Info("discovery uses shared sdk policy", "udp", []int{s.Port, s.AltPort}, "version", version, "mode", s.Mode)
 			continue
 		}
 		cfg := s.Config

@@ -1,0 +1,106 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+language: en-US
+
+reviews:
+  profile: assertive
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: false
+  auto_approvals:
+    enabled: false
+  path_instructions:
+    - path: "**/*.go"
+      instructions: |
+        Follow AGENTS.md and docs/architecture.md. Flag concrete correctness,
+        compatibility, security, and test gaps. Prefer idiomatic Go, clear
+        ownership, small consumer-side interfaces, wrapped errors where context
+        matters, bounded I/O, and cancellation and cleanup on every exit path.
+        There is no single runtime lock: state is guarded by small per-service
+        locks (matchmaking rooms, friends invitations, presence, sessions), and
+        handlers call storage directly under storage.Timeout. Check races, lock
+        order, and that no lock is held across a store call without a bound.
+        Keep shared behavior in internal/service/<name> and title wire formats
+        and policy in internal/games/<key>; shared services must not check a
+        title's key. Flag new or edited handwritten code comments longer than
+        about two lines; put protocol rationale in docs/games/<key>/ and link it.
+    - path: "{cmd/**,internal/**}"
+      instructions: |
+        Check frame and field bounds, ticket and session authorization (a
+        title's runtime opens only after a task verifies under the session
+        key), and safe defaults. Logging follows docs/logging.md: client IPs,
+        account names and user ids are expected in logs, one info line per
+        meaningful event, packet and task flows at debug, documented field keys
+        (conn, ip, port, user, user_id, reason); flag passwords or their Tiger
+        hashes, message text, task or file contents, session keys, tickets or
+        recovered peer key material in logs, code or fixtures, at any level.
+        Accounts, login ids, friends, friend requests, blocks, friend
+        notifications and presence are shared by every title; profiles, stats,
+        files, rooms and invitations are per title. Flag data that crosses that
+        boundary. For persistence, check parameterized queries, game scoping,
+        transaction boundaries, both the PostgreSQL and memory stores, and that
+        migrations are new numbered files (an applied migration is never edited).
+    - path: "{tests/**,internal/**/*_test.go,cmd/**/*_test.go}"
+      instructions: |
+        Tests use testify (require by default, assert only where a test keeps
+        going on purpose). Suites that use only a package's public API belong
+        in tests/ mirroring the source path, with harnesses in tests/support;
+        only tests of unexported internals stay next to the code. Flag
+        identifiers exported only for tests. Tests use synthetic accounts and
+        frames, and only documentation addresses (192.0.2.0/24,
+        198.51.100.0/24, 203.0.113.0/24) and loopback.
+    - path: "{internal/service/stun/**,internal/service/auth/**,internal/games/**,docs/games/**}"
+      instructions: |
+        Wire behavior must come from client evidence: Ghidra addresses, a PCSX2
+        trace, a redacted capture or a retail test, cited in the title's
+        docs/games/<key>/ notes, with observed, read-from-code and candidate
+        behavior kept distinct. A title's default STUN mode is a documented
+        compatibility decision (WWE stays direct because the relay cannot carry
+        its match traffic); changing a default, the relay, adaptive mode or a
+        peer rewriter needs that evidence, including working-direct and
+        blocked-direct outcomes. Never infer a title from IP, port, padding or
+        DNS history. Name-hashing rules belong in auth.LoginIDs so existing
+        accounts can sign in to a new title.
+    - path: "{.env.example,compose.yaml,compose.beta.yaml,configs/*.example.json,Dockerfile,.github/workflows/**,scripts/**,README.md,docs/deployment.md}"
+      instructions: |
+        Check that changed settings and ports agree across code, Compose,
+        .env.example, the example game JSON and the README. Examples use
+        documentation addresses. Check loopback-only database exposure, least
+        privilege, credential handling, and isolation of test stacks from live
+        services. A push to main only runs CI; deployment is manual.
+  pre_merge_checks:
+    custom_checks:
+      - name: Client evidence for wire changes
+        mode: warning
+        instructions: |
+          Apply this check when the PR changes a title's wire behavior, its
+          connectivity (STUN mode, relay, adaptive mode, peer rewriting) or
+          account name hashing; pass other changes as not applicable. For an
+          applicable PR, look for the client evidence (Ghidra addresses, a
+          trace, a capture or a retail test) in its description or the title's
+          docs/games/<key>/ notes, and for a regression test over the wire in
+          tests/games/<key> or tests/server. Fail if the evidence or the test
+          is missing, or if the claims exceed the evidence, and name what is
+          missing.
+  tools:
+    golangci-lint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    semgrep:
+      enabled: true
+    trivy:
+      enabled: true
+    actionlint:
+      enabled: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - files: "AGENTS.md"
+        applyTo: "**"
+      - files: "docs/architecture.md"
+        applyTo: "internal/**"
+      - files: "docs/logging.md"
+        applyTo: "{cmd/**,internal/**}"

@@ -44,7 +44,7 @@ func NewTCP(t testing.TB, mode auth.Mode) (*server.TCP, *storage.Memory) {
 	require.NoError(t, err)
 	return &server.TCP{
 		Auth:  map[uint32]*auth.Service{svr2007.TitleID: r.Auth},
-		Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{svr2007.Key: r.Lobby}, Log: log}, Log: log,
+		Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{svr2007.Key: r.Lobby}}, Log: log,
 	}, st
 }
 
@@ -52,11 +52,16 @@ func NewTCP(t testing.TB, mode auth.Mode) (*server.TCP, *storage.Memory) {
 // and database, each title on its own game-scoped store.
 func MultiTCP(t testing.TB) (*server.TCP, *storage.MemoryDB) {
 	t.Helper()
-	log := discard()
+	return MultiTCPWithLog(t, discard())
+}
+
+// MultiTCPWithLog is MultiTCP logging to log.
+func MultiTCPWithLog(t testing.TB, log *slog.Logger) (*server.TCP, *storage.MemoryDB) {
+	t.Helper()
 	sessions := service.NewSessions()
 	db := storage.NewMemoryDB()
 	presence := service.NewPresence()
-	tcp := &server.TCP{Auth: map[uint32]*auth.Service{}, Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{}, Log: log}, Log: log}
+	tcp := &server.TCP{Auth: map[uint32]*auth.Service{}, Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{}}, Log: log}
 	for _, d := range []title.Definition{svr2007.Definition(), outrun2006.Definition(), familyfeud.Definition(), wsop2008.Definition(), stacked.Definition()} {
 		r, err := d.Build(title.Env{Info: d.Info, Store: db.ForGame(d.Info.Key), Sessions: sessions, Presence: presence, AuthMode: auth.Verify, Log: log})
 		require.NoError(t, err)

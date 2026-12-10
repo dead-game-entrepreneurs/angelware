@@ -39,7 +39,7 @@ func MTT(_ context.Context, c *service.Conn, t service.Task) []byte {
 				return service.ErrorReply(t, 1)
 			}
 		}
-		c.Log().Debug("MTT catalogue searched", "returned", 0)
+		c.Log().Debug("tournament catalogue searched", "returned", 0)
 	case 6:
 		if len(f) != 1 || f[0].Type != bitbuf.U64 || f[0].Int != c.UserID() {
 			return service.ErrorReply(t, 1)
@@ -80,7 +80,7 @@ func pollMailbox(ctx context.Context, mail *mailbox.Service, c *service.Conn, t 
 			out = append(out, fields...)
 			count++
 		}
-		c.Log().Debug("Stacked mailbox fetched", "messages", count)
+		c.Log().Debug("mailbox fetched", "messages", count)
 		return signedListReply(t, count, out)
 	case 4:
 		if f[1].Type != bitbuf.I64 || c.Store().Ack(ctx, c.UserID(), f[1].Int) != nil {

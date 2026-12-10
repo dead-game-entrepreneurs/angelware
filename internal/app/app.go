@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ type App struct {
 	TCP      map[string]*server.TCP
 	UDP      []*stun.Server
 	Services []title.PacketService
+	Log      *slog.Logger
 }
 
 func Build(c Config, definitions []title.Definition, db storage.Database, log *slog.Logger) (*App, error) {
@@ -45,7 +47,7 @@ func Build(c Config, definitions []title.Definition, db storage.Database, log *s
 	if len(c.Games) == 0 {
 		return nil, fmt.Errorf("no games enabled")
 	}
-	app := &App{TCP: map[string]*server.TCP{}}
+	app := &App{TCP: map[string]*server.TCP{}, Log: log}
 	sessions := service.NewSessions()
 	presence := service.NewPresence()
 	enabled := map[string]bool{}
@@ -214,10 +216,24 @@ func Build(c Config, definitions []title.Definition, db storage.Database, log *s
 			udp = append(udp, socket{address.Addr(), int(address.Port()), d.Info.Key})
 			app.Services = append(app.Services, svc)
 		}
+		enabled := []any{}
+		if connectivity != nil {
+			enabled = append(enabled, "stun_port", connectivity.Config.Port, "stun_mode", connectivity.Config.Mode)
+		}
+		if owner := spec.STUN.ShareTransportWith + spec.STUN.ShareWith; owner != "" {
+			enabled = append(enabled, "stun_shared_with", owner)
+		}
+		for _, svc := range runtime.Services {
+			enabled = append(enabled, "udp_service", svc.UDPAddress().String())
+		}
+		if rt, ok := runtime.Lobby.(*service.Runtime); ok {
+			enabled = append(enabled, "lobby_services", rt.Services())
+		}
 		if len(d.Info.TitleIDs) == 0 {
 			if spec.TCPPort != 0 {
 				return nil, fmt.Errorf("%s has no TCP service", d.Info.Key)
 			}
+			glog.Info("title enabled", enabled...)
 			continue
 		}
 		if runtime.Auth == nil || runtime.Lobby == nil {
@@ -239,10 +255,11 @@ func Build(c Config, definitions []title.Definition, db storage.Database, log *s
 		}
 		tcp := app.TCP[address]
 		if tcp == nil {
-			tcp = &server.TCP{Auth: map[uint32]*auth.Service{}, Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{}, Log: log.With("svc", "gateway")}, Log: log}
+			tcp = &server.TCP{Auth: map[uint32]*auth.Service{}, Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{}}, Log: log}
 			app.TCP[address] = tcp
 		}
 		tcp.Lobby.Applications[d.Info.Key] = runtime.Lobby
+		glog.Info("title enabled", append(enabled, "tcp", address, "title_ids", d.Info.TitleIDs)...)
 		for _, title := range d.Info.TitleIDs {
 			if _, ok := tcp.Auth[title]; ok {
 				return nil, fmt.Errorf("duplicate title %d on %s", title, address)
@@ -264,7 +281,7 @@ func Run(ctx context.Context, c Config, definitions []title.Definition, log *slo
 		}
 		db = pg
 	} else {
-		log.Warn("no database URL: data lives in memory")
+		log.Warn("memory store in use", "reason", "no database url")
 	}
 	defer db.Close()
 	if added, err := db.BackfillLogins(ctx, auth.LoginIDs); err != nil {
@@ -293,6 +310,14 @@ func (a *App) Run(ctx context.Context) error {
 			return err
 		}
 		listeners[address] = l
+		games := make([]string, 0, len(a.TCP[address].Lobby.Applications))
+		for key := range a.TCP[address].Lobby.Applications {
+			games = append(games, key)
+		}
+		slices.Sort(games)
+		if a.Log != nil {
+			a.Log.Info("tcp listening", "address", address, "games", games)
+		}
 	}
 	errs := make(chan error, len(a.TCP)+len(a.UDP)+len(a.Services))
 	var wg sync.WaitGroup
