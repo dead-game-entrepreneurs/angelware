@@ -33,7 +33,8 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ./configs:/etc/angelware:ro
+      # A deployed release keeps the private game JSON outside the release.
+      - ${ANGELWARE_CONFIG_DIR:-./configs}:/etc/angelware:ro
     environment:
       ANGELWARE_CONFIG: ${ANGELWARE_CONFIG:-}
       ANGELWARE_PUBLIC_IP: ${ANGELWARE_PUBLIC_IP:?set ANGELWARE_PUBLIC_IP in .env}
@@ -53,6 +54,14 @@ services:
       ANGELWARE_AUTH_MODE: ${ANGELWARE_AUTH_MODE:-verify}
       ANGELWARE_LOG_LEVEL: ${ANGELWARE_LOG_LEVEL:-info}
       ANGELWARE_DATABASE_URL: postgres://angelware:${POSTGRES_PASSWORD}@127.0.0.1:${ANGELWARE_PG_PORT:-55433}/angelware?sslmode=disable
+    # Healthy once every enabled TCP listener accepts connections, after migrations.
+    healthcheck:
+      test: ["CMD", "/angelware", "health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
 
 volumes:
   postgres:

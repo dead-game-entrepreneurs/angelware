@@ -195,6 +195,7 @@ func capturedRelayRewrite(t *testing.T, sharedIP bool) {
 			IP   string `json:"ip"`
 			Seed uint32 `json:"seed"`
 		} `json:"auth"`
+		HostIP     string                            `json:"host_ip"` // default: the first auth IP
 		RoomID     string                            `json:"room_id"`
 		RoomKey    string                            `json:"room_key"`
 		TrafficKey string                            `json:"traffic_key"`
@@ -219,8 +220,12 @@ func capturedRelayRewrite(t *testing.T, sharedIP bool) {
 		1: netip.MustParseAddrPort("203.0.113.1:20000"),
 		2: netip.MustParseAddrPort("203.0.113.1:20001"),
 	}
+	host := fixture.HostIP
+	if host == "" && len(fixture.Auth) > 0 {
+		host = fixture.Auth[0].IP
+	}
 	idFor := func(a netip.AddrPort) int {
-		if a.Addr() == netip.MustParseAddr("192.168.2.141") {
+		if a.Addr().String() == host {
 			return 1
 		}
 		return 2

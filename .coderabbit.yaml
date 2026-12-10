@@ -67,7 +67,8 @@ reviews:
         .env.example, the example game JSON and the README. Examples use
         documentation addresses. Check loopback-only database exposure, least
         privilege, credential handling, and isolation of test stacks from live
-        services. A push to main only runs CI; deployment is manual.
+        services. A push to main deploys to production once CI passes
+        (deploy/angelware-deploy): check rollback and backup paths.
   pre_merge_checks:
     custom_checks:
       - name: Client evidence for wire changes

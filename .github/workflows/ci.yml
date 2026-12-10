@@ -1,0 +1,78 @@
+name: Test and audit
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: angelware-test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      ANGELWARE_TEST_DATABASE_URL: postgres://postgres:angelware-test@127.0.0.1/postgres?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Check formatting
+        run: test -z "$(gofmt -l cmd internal tests)"
+      - name: Check module files are tidy
+        run: go mod tidy -diff
+      - name: Vet
+        run: go vet ./...
+      # Packages share the test database, so they run one at a time.
+      - name: Test with race detector and PostgreSQL
+        run: go test -race -count=1 -p 1 ./...
+
+  audit-and-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - run: python tools/publication_audit.py --git
+      - name: Research and capture tool tests
+        run: |
+          python -W error::ResourceWarning -m unittest discover -s tools -p 'test_*.py' -v
+          python -W error::ResourceWarning -m unittest discover -s ops/capture -p 'test_*.py' -v
+      - name: Test compiled OutRun PNACH transport
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm
+          python -m venv /tmp/angelware-pnach-venv
+          /tmp/angelware-pnach-venv/bin/pip install unicorn==2.1.4
+          /tmp/angelware-pnach-venv/bin/python patches/outrun2006/test_transport.py
+      - run: docker compose --env-file .env.example config --quiet
+      - run: docker compose --env-file .env.example -f compose.yaml -f compose.beta.yaml config --quiet
+      - run: docker compose --env-file .env.example -f compose.yaml -f compose.beta.yaml build
+      # The healthcheck (angelware health) passes once migrations ran and TCP 3074 accepts.
+      - name: Start the actual Compose stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          compose=(docker compose -f compose.yaml --project-name angelware-ci --env-file .env.example)
+          trap '"${compose[@]}" logs --no-color angelware | tail -50; "${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 120
+          logs=$("${compose[@]}" logs --no-color angelware)
+          grep -q '"msg":"tcp listening"' <<<"$logs"
+          grep -q '"msg":"title enabled","game":"svr2007"' <<<"$logs"
+          grep -q '"msg":"stun listening"' <<<"$logs"
+          echo 'Compose stack started healthy.'

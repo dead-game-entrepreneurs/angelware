@@ -25,7 +25,8 @@ is the requirement; emulator-only fixes are out of scope, and client patches
 | `internal/protocol/{frame,bitbuf,dwcrypto}` | Wire framing (legacy and MMP3), typed bit buffers, Tiger and 3DES |
 | `internal/storage` | Store interfaces, the PostgreSQL and memory stores, embedded migrations |
 | `tests/` | Public-API suites mirroring the source path; harnesses in `tests/support` |
-| `tools/`, `patches/`, `ops/` | Research scripts for your own discs, the OutRun PNACH, the beta capture service |
+| `tools/`, `patches/`, `ops/` | Research scripts for your own discs and the publication audit, the OutRun PNACH, the beta capture service |
+| `deploy/` | `angelware-deploy`, the production deploy entrypoint |
 
 Shared behavior belongs in `internal/service/<name>`; title wire formats and
 policy belong in `internal/games/<key>`. A shared service never checks a
@@ -54,23 +55,27 @@ and blocked-direct outcomes. Don't guess a title from IP, port or DNS history.
 ## Verify
 
 `scripts/go` runs the Go version pinned in [go.mod](go.mod) in Docker. CI
-(`.github/workflows/test.yaml`) runs the equivalent of:
+(`.github/workflows/ci.yml`, "Test and audit") runs the equivalent of:
 
 ```sh
 scripts/go fmt ./...                # CI fails on: gofmt -l cmd internal tests
 scripts/go vet ./...
 scripts/go mod tidy -diff
 scripts/test-postgres -race ./...   # disposable PostgreSQL; runs every test, including database-backed ones
+python3 tools/publication_audit.py --git
 python3 -m unittest discover -s ops/capture -p 'test_*.py'
 python3 -m unittest discover -s tools -p 'test_*.py'
 ```
 
 `scripts/go test ./...` is the quick run without a database. `-race` needs
 cgo, which `scripts/test-postgres` has (or set `ANGELWARE_GO_IMAGE=golang:1.27.4`
-for `scripts/go`). CI also builds the PNACH transport and both Docker images.
+for `scripts/go`). CI also builds the PNACH transport and both Docker images and starts the
+Compose stack until the healthcheck passes. The audit's `--git` mode reads only
+tracked and staged files, so `git add` new files first.
 Untracked local Go programs (for example under the ignored `work/`) are part of
 `./...` on your machine, so keep them building or list packages explicitly.
-Pushing to `main` runs CI only; deploying is manual ([deployment](docs/deployment.md)).
+A push to `main` deploys to production automatically once CI passes
+([automatic deployment](docs/deployment.md#automatic-deployment)).
 
 ## Docs, logs and publication
 
@@ -88,7 +93,9 @@ and task flows at `debug`. Use the documented field keys (`conn`, `ip`, `user`,
 `user_id`, `reason`, ...).
 
 Docs, tests and fixtures use only documentation addresses (192.0.2.0/24,
-198.51.100.0/24, 203.0.113.0/24) and loopback. Never commit `.env` files,
+198.51.100.0/24, 203.0.113.0/24) and loopback; `tools/publication_audit.py`
+rejects other IPv4 addresses (apart from OutRun's virtual relay range and the
+community DNAS address), email addresses, home-directory paths and key material. Never commit `.env` files,
 credentials, database dumps, captures, logs, disc images, extracted game code
 or decompiler output; `disc/`, `work/` and `ghidra/` stay local. Captures from
 the beta capture service can hold credentials and stay private.

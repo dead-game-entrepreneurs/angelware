@@ -342,3 +342,27 @@ func (a *App) Run(ctx context.Context) error {
 	wg.Wait()
 	return err
 }
+
+// Health reports whether every TCP listener the configuration enables accepts
+// connections; a wildcard bind is checked on loopback.
+func Health(c Config, definitions []title.Definition) error {
+	a, err := Build(c, definitions, storage.NewMemoryDB(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		return err
+	}
+	for address := range a.TCP {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		if ip, err := netip.ParseAddr(host); err == nil && ip.IsUnspecified() {
+			host = "127.0.0.1"
+		}
+		conn, err := net.DialTimeout("tcp4", net.JoinHostPort(host, port), 2*time.Second)
+		if err != nil {
+			return err
+		}
+		conn.Close()
+	}
+	return nil
+}

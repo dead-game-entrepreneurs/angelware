@@ -81,12 +81,14 @@ func (s *TCP) ServeConn(ctx context.Context, c net.Conn) {
 	if a, err := netip.ParseAddrPort(c.LocalAddr().String()); err == nil {
 		local = int(a.Port())
 	}
-	log.Info("connection opened", "local_port", local)
+	opened := false
 	defer func() {
 		if ctx.Err() != nil {
 			reason = "server stopping"
 		}
-		log.Info("connection closed", "reason", reason, "duration_ms", time.Since(started).Milliseconds())
+		if opened {
+			log.Info("connection closed", "reason", reason, "duration_ms", time.Since(started).Milliseconds())
+		}
 	}()
 	if tc, ok := c.(*net.TCPConn); ok {
 		tc.SetKeepAlive(true)
@@ -104,10 +106,13 @@ func (s *TCP) ServeConn(ctx context.Context, c net.Conn) {
 	c.SetReadDeadline(time.Now().Add(firstFrameTimeout))
 	first, err := s.readFirst(r)
 	if err != nil {
-		log.Debug("no usable first frame", "err", err)
-		reason = "no usable first frame"
+		// Healthchecks and scanners: one debug line instead of an open/close pair.
+		log.Debug("connection without a usable first frame", "local_port", local, "err", err,
+			"duration_ms", time.Since(started).Milliseconds())
 		return
 	}
+	opened = true
+	log.Info("connection opened", "local_port", local)
 	c.SetReadDeadline(time.Time{})
 	if !first.Encrypted && first.Type == service.MsgHello {
 		reason = s.Lobby.Serve(ctx, c, r, first, log)
