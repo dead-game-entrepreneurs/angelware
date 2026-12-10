@@ -16,13 +16,21 @@ import (
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
 
-type stallingMail struct{ clears atomic.Int32 }
+// stallingMail's Clear waits for release, or its context when release is nil.
+type stallingMail struct {
+	clears  atomic.Int32
+	release chan struct{}
+}
 
 func (*stallingMail) Notify(context.Context, storage.Message) {}
 func (m *stallingMail) Clear(ctx context.Context, _, _ uint64, _ uint32) error {
 	m.clears.Add(1)
-	<-ctx.Done()
-	return ctx.Err()
+	select {
+	case <-m.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // liveStore fails friend lookups made with an expired context.
@@ -79,8 +87,8 @@ func TestStalledInvitationCleanupTimesOutAndStillAnnounces(t *testing.T) {
 	s.release()
 }
 
-// Another holder keeps the invitation lock: cleanup gives up at the timeout
-// instead of waiting, and leaves the invitations for a later close.
+// Another holder keeps the invitation lock: cleanup stops waiting at the
+// timeout and retries, withdrawing the invitations once the lock is free.
 func TestInvitationCleanupGivesUpABusyLock(t *testing.T) {
 	saved := cleanupTimeout
 	cleanupTimeout = 50 * time.Millisecond
@@ -90,15 +98,23 @@ func TestInvitationCleanupGivesUpABusyLock(t *testing.T) {
 	m := &stallingMail{}
 	s := New(rt, m, Options{})
 	s.invites[[2]uint64{1, 2}] = invite{session: make([]byte, 8)}
+	m.release = make(chan struct{})
+	close(m.release)
 	require.True(t, s.acquire(ctx))
-	defer s.release()
 	done := make(chan struct{})
-	go func() { s.withdrawInvitations(ctx, 1); close(done) }()
+	go func() { s.withdrawInvitations(ctx, 1, 0); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		require.FailNow(t, "cleanup waited past its timeout for the lock")
 	}
 	assert.Zero(t, m.clears.Load())
-	assert.Len(t, s.invites, 1)
+	assert.Len(t, s.invites, 1, "nothing withdrawn while the lock is held")
+	s.release()
+	require.Eventually(t, func() bool {
+		require.True(t, s.acquire(ctx))
+		defer s.release()
+		return len(s.invites) == 0
+	}, 2*time.Second, 10*time.Millisecond, "the retry withdraws the invitations")
+	assert.EqualValues(t, 1, m.clears.Load())
 }

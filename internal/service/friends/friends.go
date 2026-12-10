@@ -109,7 +109,7 @@ func New(rt *service.Runtime, mail Notifier, o Options) *Service {
 // connection to it ends, and announces them offline when they leave every title.
 func (s *Service) closed(ctx context.Context, c *service.Conn) {
 	ctx = context.WithoutCancel(ctx)
-	s.withdrawInvitations(ctx, c.UserID())
+	s.withdrawInvitations(ctx, c.UserID(), 0)
 	if c.LastOnline() {
 		s.announce(ctx, c, mailbox.FriendOffline)
 	}
@@ -119,16 +119,26 @@ func (s *Service) closed(ctx context.Context, c *service.Conn) {
 // the store calls made while holding it.
 var cleanupTimeout = storage.Timeout
 
+// cleanupAttempts is how often cleanup retries a busy lock before giving up.
+const cleanupAttempts = 12
+
 // withdrawInvitations decides and clears under the invitation lock, so a
 // replacement connection's new invitation (map entry or notification) is never
 // withdrawn by an old close.
-func (s *Service) withdrawInvitations(ctx context.Context, me uint64) {
-	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
+// A busy lock is retried later; the retry re-checks presence first.
+func (s *Service) withdrawInvitations(ctx context.Context, me uint64, attempt int) {
+	locked, cancel := context.WithTimeout(ctx, cleanupTimeout)
 	defer cancel()
-	if !s.acquire(ctx) {
-		s.rt.Log.Error("withdraw invitations: invitation lock busy", "err", ctx.Err())
+	if !s.acquire(locked) {
+		if attempt+1 >= cleanupAttempts {
+			s.rt.Log.Error("withdraw invitations: invitation lock busy, giving up", "attempts", attempt+1)
+			return
+		}
+		s.rt.Log.Warn("withdraw invitations: invitation lock busy, will retry", "attempt", attempt+1)
+		time.AfterFunc(cleanupTimeout, func() { s.withdrawInvitations(ctx, me, attempt+1) })
 		return
 	}
+	ctx = locked
 	defer s.release()
 	if s.rt.Presence != nil && len(s.rt.Presence.In(s.rt, me)) > 0 {
 		return
