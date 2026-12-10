@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/crypto"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
 )
 
 func unhex(s string) []byte {

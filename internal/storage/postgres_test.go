@@ -1,4 +1,4 @@
-package store
+package storage
 
 import (
 	"context"
@@ -111,16 +111,16 @@ func TestPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inbox, err := p.Inbox(ctx, other, 0, 20)
+	inbox, err := p.Inbox(ctx, other, nil, 0, 20)
 	if err != nil || len(inbox) != 1 || inbox[0].ID != mid || inbox[0].Small != 7 || inbox[0].Data2[0] != 2 {
 		t.Fatalf("inbox %+v %v", inbox, err)
 	}
 	p.Ack(ctx, id, mid) // wrong recipient: kept
-	if inbox, _ := p.Inbox(ctx, other, 0, 20); len(inbox) != 1 {
+	if inbox, _ := p.Inbox(ctx, other, nil, 0, 20); len(inbox) != 1 {
 		t.Fatal("ack by another user removed the message")
 	}
 	p.Ack(ctx, other, mid)
-	if inbox, _ := p.Inbox(ctx, other, 0, 20); len(inbox) != 0 {
+	if inbox, _ := p.Inbox(ctx, other, nil, 0, 20); len(inbox) != 0 {
 		t.Fatal("ack did not remove the message")
 	}
 

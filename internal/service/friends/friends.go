@@ -1,0 +1,371 @@
+// Package friends is lobby service 9: friendships, requests, blocks, game
+// invitations and presence announcements, shared by every title.
+package friends
+
+import (
+	"bytes"
+	"context"
+	"sync"
+	"time"
+
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service"
+	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
+	"github.com/princebyyourlogic/angelware/internal/storage"
+)
+
+// Friends, lobby service 9 (senders LBYM 0x60a90..0x61920, lobby tasks 0x15..0x21):
+//
+//	1  ProposeFriend(u8, u64 user[, blob, u32])        -> message 1 to them
+//	   (ignored between friends; repeats are not re-sent; if they already asked
+//	   us, it accepts their request instead)
+//	13 WithdrawProposalFriend(u8, u64 user)             -> message 4
+//	2  AcceptProposeFriend(u8, u64 user)                -> message 2
+//	3  RejectProposeFriend(u8, u64 user)                -> message 3
+//	4  RemoveFriend(u8, u64 user)
+//	19 LoadFriendProposeList(u8)  -> u64 user, string name
+//	5  LoadFriendList(u8)         -> u64 user, string name, bool online
+//	6  SetBlockUser(u8, u64 user, u8 level)
+//	7  LoadBlockUserList(u8)      -> u64 user, string name, u8 level
+//	12 SendFriendMessage(u8, u64 user, ..., blob text, ...)        -> message 8
+//	8  InviteGameSession(u8, u64 user, blob session id[8])         -> message 5
+//	9  AcceptInvitation(u8, u64 user) / 10 RejectInvitation        -> message 6 / 7
+//
+// Captured from the retail game: ProposeFriend carried only u8 + u64, and an invite
+// u8 + u64 + the hosted session's 8-byte id (which the invitee then looks up with
+// matchmaking task 4).
+//
+// Friendships, requests and blocks persist and are shared by every title, as
+// accounts are; every notification goes through the mailbox so a player who is
+// offline sees it at their next login. Invitations stay in the inviting title.
+const (
+	Propose      = 1
+	Accept       = 2
+	Reject       = 3
+	Remove       = 4
+	List         = 5
+	Block        = 6
+	Blocks       = 7
+	Invite       = 8
+	InviteAccept = 9
+	InviteReject = 10
+	Message      = 12
+	Withdraw     = 13
+	Requests     = 19
+)
+
+// invite remembers the session of a sent invite so the answer can carry it back
+// to the inviter.
+type invite struct {
+	session  []byte
+	answered bool
+}
+
+// firstBlob returns the first blob among a task's arguments.
+func firstBlob(args []bitbuf.Field) []byte {
+	for _, f := range args {
+		if f.Type == bitbuf.Blob {
+			return f.Bytes
+		}
+	}
+	return nil
+}
+
+// Options adapts SDK operation numbers and list codecs while keeping the
+// shared persistence, duplicate filtering and invitation lifecycle.
+type Options struct {
+	Decode          func(task uint8, fields []bitbuf.Field) (operation uint8, args []bitbuf.Field, err error)
+	EncodeListReply func(service.Task, uint32, []bitbuf.Field) []byte
+}
+
+// Notifier stores and delivers notifications (the title's mailbox).
+type Notifier interface {
+	Notify(context.Context, storage.Message)
+	Clear(ctx context.Context, to, from uint64, typ uint32) error
+}
+
+// Service is one title's friends service.
+type Service struct {
+	rt      *service.Runtime
+	mail    Notifier
+	o       Options
+	mu      sync.Mutex
+	invites map[[2]uint64]invite
+}
+
+// New adds friends to rt: register Handle for lobby service 9. It announces
+// presence to online friends when a player comes online or goes offline.
+func New(rt *service.Runtime, mail Notifier, o Options) *Service {
+	s := &Service{rt: rt, mail: mail, o: o, invites: map[[2]uint64]invite{}}
+	rt.OnOpen(func(ctx context.Context, c *service.Conn) {
+		if c.FirstOnline() {
+			s.announce(ctx, c, mailbox.FriendOnline)
+		}
+	})
+	rt.OnClose(s.closed)
+	return s
+}
+
+// closed withdraws the player's invitations from this title once their last
+// connection to it ends, and announces them offline when they leave every title.
+func (s *Service) closed(ctx context.Context, c *service.Conn) {
+	ctx = context.WithoutCancel(ctx)
+	me := c.UserID()
+	if s.rt.Presence == nil || len(s.rt.Presence.In(s.rt, me)) == 0 {
+		var invitees []uint64
+		s.mu.Lock()
+		for key := range s.invites {
+			if key[0] == me {
+				delete(s.invites, key)
+				invitees = append(invitees, key[1])
+			}
+		}
+		s.mu.Unlock()
+		for _, to := range invitees {
+			if err := s.mail.Clear(ctx, to, me, mailbox.Invite); err != nil {
+				s.rt.Log.Error("clear disconnected host invitation", "err", err)
+			}
+		}
+	}
+	if c.LastOnline() {
+		s.announce(ctx, c, mailbox.FriendOffline)
+	}
+}
+
+// announce pushes a presence change to the player's friends wherever they are
+// online. Presence is not stored: a friend who is offline now has no use for it.
+func (s *Service) announce(ctx context.Context, c *service.Conn, typ uint32) {
+	if s.rt.Presence == nil {
+		return
+	}
+	sess := c.Session()
+	friends, err := s.rt.Store.Friends(ctx, sess.UserID)
+	if err != nil {
+		s.rt.Log.Error("load friends for presence", "err", err)
+		return
+	}
+	for _, f := range friends {
+		for _, fc := range s.rt.Presence.Conns(f.UserID) {
+			fc.Push(storage.Message{ID: mailbox.EphemeralID(), To: f.UserID, Type: typ, From: sess.UserID,
+				FromName: sess.Name, Created: time.Now()})
+		}
+	}
+}
+
+func (s *Service) online(user uint64) bool {
+	return s.rt.Presence != nil && s.rt.Presence.Online(user)
+}
+
+// resolve maps a user id a client sent to its account's id: one account can
+// have several ids when titles hash names differently.
+func resolve(ctx context.Context, st storage.Store, id uint64) uint64 {
+	if id == 0 {
+		return 0
+	}
+	if a, err := st.Account(ctx, id); err == nil {
+		return a.UserID
+	}
+	return id
+}
+
+// Handle answers lobby service 9.
+func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) []byte {
+	o := s.o
+	fields, err := t.Args.Fields()
+	if err != nil || len(fields) < 1 {
+		c.Log().Warn("friends task did not parse", "task", t.ID, "err", err)
+		if o.Decode != nil {
+			return service.ErrorReply(t, 1)
+		}
+		return service.Reply(t, nil)
+	}
+	args := fields[1:]
+	operation := t.ID
+	if o.Decode != nil {
+		operation, args, err = o.Decode(t.ID, fields)
+		if err != nil {
+			return service.ErrorReply(t, 1)
+		}
+	}
+	listReply := service.ListReply
+	if o.EncodeListReply != nil {
+		listReply = o.EncodeListReply
+	}
+	st, me, sess := c.Store(), c.UserID(), c.Session()
+
+	// Tasks that name another player carry their id first.
+	var other uint64
+	if len(args) > 0 && args[0].Type == bitbuf.U64 {
+		other = resolve(ctx, st, args[0].Int)
+	}
+	note := func(to uint64, typ uint32) storage.Message {
+		return storage.Message{To: to, Type: typ, From: me, FromName: sess.Name}
+	}
+	fail := func(what string, err error) {
+		if err != nil {
+			c.Log().Error(what, "err", err)
+		}
+	}
+	clear := func(from, to uint64, typ uint32) {
+		fail("resolve pending notification", s.mail.Clear(ctx, to, from, typ))
+	}
+
+	switch operation {
+	case Propose:
+		if other == 0 || other == me {
+			return service.Reply(t, nil)
+		}
+		if blocked, _ := st.IsBlocked(ctx, other, me); blocked {
+			c.Log().Info("friend request to a player who blocked us dropped")
+			return service.Reply(t, nil)
+		}
+		if already, err := st.AreFriends(ctx, me, other); already || err != nil {
+			fail("check friendship", err)
+			c.Log().Info("friend request between existing friends ignored")
+			if already {
+				clear(me, other, mailbox.FriendRequest)
+				clear(other, me, mailbox.FriendRequest)
+			}
+			return service.Reply(t, nil)
+		}
+		// They already asked us: treat our request as accepting theirs.
+		if crossed, err := st.RemoveFriendRequest(ctx, other, me); crossed {
+			clear(other, me, mailbox.FriendRequest)
+			fail("save friendship", st.AddFriendship(ctx, me, other))
+			s.mail.Notify(ctx, note(other, mailbox.FriendAccepted))
+			c.Log().Info("crossed friend requests: now friends")
+			return service.Reply(t, nil)
+		} else {
+			fail("check reverse request", err)
+		}
+		m := note(other, mailbox.FriendRequest)
+		m.Data = firstBlob(args)
+		created, err := st.AddFriendRequest(ctx, me, other, m.Data)
+		fail("save friend request", err)
+		if created {
+			s.mail.Notify(ctx, m)
+		} else {
+			c.Log().Info("repeated friend request not sent again")
+		}
+	case Withdraw:
+		clear(me, other, mailbox.FriendRequest)
+		if ok, err := st.RemoveFriendRequest(ctx, me, other); ok {
+			s.mail.Notify(ctx, note(other, mailbox.FriendCanceled))
+		} else {
+			fail("withdraw friend request", err)
+		}
+	case Accept:
+		clear(other, me, mailbox.FriendRequest)
+		ok, err := st.RemoveFriendRequest(ctx, other, me)
+		fail("accept friend request", err)
+		if ok {
+			fail("save friendship", st.AddFriendship(ctx, me, other))
+			s.mail.Notify(ctx, note(other, mailbox.FriendAccepted))
+		}
+	case Reject:
+		clear(other, me, mailbox.FriendRequest)
+		if ok, err := st.RemoveFriendRequest(ctx, other, me); ok {
+			s.mail.Notify(ctx, note(other, mailbox.FriendRejected))
+		} else {
+			fail("reject friend request", err)
+		}
+	case Remove:
+		fail("remove friend", st.RemoveFriendship(ctx, me, other))
+	case Requests:
+		list, err := st.FriendRequestsTo(ctx, me)
+		fail("load friend requests", err)
+		var out []bitbuf.Field
+		for _, f := range list {
+			out = append(out, bitbuf.Int(bitbuf.U64, f.UserID), bitbuf.Bytes(bitbuf.String, []byte(f.Name)))
+		}
+		return listReply(t, uint32(len(list)), out)
+	case List:
+		list, err := st.Friends(ctx, me)
+		fail("load friends", err)
+		var out []bitbuf.Field
+		for _, f := range list {
+			var online uint64
+			if s.online(f.UserID) {
+				online = 1
+			}
+			out = append(out, bitbuf.Int(bitbuf.U64, f.UserID), bitbuf.Bytes(bitbuf.String, []byte(f.Name)),
+				bitbuf.Int(bitbuf.Bool, online))
+		}
+		return listReply(t, uint32(len(list)), out)
+	case Block:
+		if len(args) >= 2 && other != 0 {
+			fail("save block", st.SetBlock(ctx, me, other, uint8(args[1].Int)))
+		}
+	case Blocks:
+		list, err := st.Blocks(ctx, me)
+		fail("load blocks", err)
+		var out []bitbuf.Field
+		for _, f := range list {
+			out = append(out, bitbuf.Int(bitbuf.U64, f.UserID), bitbuf.Bytes(bitbuf.String, []byte(f.Name)),
+				bitbuf.Int(bitbuf.U8, uint64(f.Level)))
+		}
+		return listReply(t, uint32(len(list)), out)
+	case Message:
+		if blocked, _ := st.IsBlocked(ctx, other, me); blocked || other == 0 {
+			return service.Reply(t, nil)
+		}
+		m := note(other, mailbox.FriendMessage)
+		m.Data = firstBlob(args)
+		s.mail.Notify(ctx, m)
+	case Invite:
+		if blocked, err := st.IsBlocked(ctx, other, me); blocked || err != nil || other == 0 || other == me {
+			return service.Reply(t, nil)
+		}
+		inv := invite{session: firstBlob(args)}
+		if len(inv.session) != 8 || !s.setInvite(me, other, inv) {
+			return service.Reply(t, nil)
+		}
+		clear(me, other, mailbox.Invite)
+		m := note(other, mailbox.Invite)
+		m.Data = inv.session
+		s.mail.Notify(ctx, m)
+	case InviteAccept, InviteReject:
+		clear(other, me, mailbox.Invite)
+		inv, pending := s.takeInvite(other, me)
+		if !pending {
+			return service.Reply(t, nil)
+		}
+		typ := uint32(mailbox.InviteAccepted)
+		if operation == InviteReject {
+			typ = mailbox.InviteRejected
+		}
+		m := note(other, typ)
+		m.Data = inv.session
+		s.mail.Notify(ctx, m)
+	default:
+		c.Log().Info("friends task not implemented", "task", t.ID, "args", fields)
+		if t.ID == 16 || t.ID == 17 {
+			return listReply(t, 0, nil)
+		}
+	}
+	return service.Reply(t, nil)
+}
+
+func (s *Service) setInvite(from, to uint64, inv invite) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if previous, ok := s.invites[[2]uint64{from, to}]; ok && bytes.Equal(previous.session, inv.session) {
+		return false
+	}
+	inv.session = bytes.Clone(inv.session)
+	s.invites[[2]uint64{from, to}] = inv
+	return true
+}
+
+func (s *Service) takeInvite(from, to uint64) (invite, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := [2]uint64{from, to}
+	inv, ok := s.invites[key]
+	if !ok || inv.answered {
+		return invite{}, false
+	}
+	inv.answered = true
+	s.invites[key] = inv
+	return inv, true
+}

@@ -4,8 +4,9 @@ import (
 	"math"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 func TestMatchmakingReplyUsesRetailReadMarkersWithoutMutatingRooms(t *testing.T) {
@@ -13,7 +14,7 @@ func TestMatchmakingReplyUsesRetailReadMarkersWithoutMutatingRooms(t *testing.T)
 	a[7].Int = math.MaxUint32
 	b[7].Int = 123
 	input := append(append([]bitbuf.Field(nil), a...), b...)
-	payload := matchmakingReply(services.Task{ID: 5, SignedStatus: true}, 2, input)
+	payload := matchmakingReply(service.Task{ID: 5, SignedStatus: true}, 2, input)
 	r, _ := bitbuf.NewReader(payload)
 	f, err := r.Fields()
 	if err != nil || len(f) != 5+72 || f[4].Type != bitbuf.I32 || f[4].Int != 2 {
@@ -56,7 +57,7 @@ func TestBrowseVisibilityAndUnknownFilters(t *testing.T) {
 	private[3].Int, private[4].Int, private[5].Int = 0, 0, 8
 	malformed[0].Bytes = make([]byte, 25)
 	q := []bitbuf.Field{bitbuf.Int(bitbuf.I32, 1), bitbuf.Int(bitbuf.I32, 1), bitbuf.Int(bitbuf.I32, 0)}
-	rooms := []services.Candidate{{Info: room(), Order: 2}, {Info: full}, {Info: private}, {Info: malformed}, {Info: room(), Order: 1}}
+	rooms := []matchmaking.Candidate{{Info: room(), Order: 2}, {Info: full}, {Info: private}, {Info: malformed}, {Info: room(), Order: 1}}
 	got := Search(q, rooms)
 	if len(got) != 1 || got[0].Order != 1 {
 		t.Fatal("visibility/order/limit incorrect")
@@ -74,7 +75,7 @@ func TestRetailQuickGameQuery(t *testing.T) {
 	open, other, full := room(), room(), room()
 	other[10].Int = 1
 	full[3].Int = 0
-	rooms := []services.Candidate{{Info: other, Order: 1}, {Info: full, Order: 2}, {Info: open, Order: 3}}
+	rooms := []matchmaking.Candidate{{Info: other, Order: 1}, {Info: full, Order: 2}, {Info: open, Order: 3}}
 	got := Search(q, rooms)
 	if len(got) != 1 || got[0].Order != 3 {
 		t.Fatal("Quick Game flag or available-seat filtering failed")
@@ -115,7 +116,7 @@ func TestDetailedSearchAppliesEveryCriterion(t *testing.T) {
 			q = append(q, bitbuf.Int(bitbuf.U32, f[col].Int))
 		}
 		q = append(q, bitbuf.Int(bitbuf.U32, 0))
-		rooms := []services.Candidate{{Info: f, Order: 1}}
+		rooms := []matchmaking.Candidate{{Info: f, Order: 1}}
 		if len(Search(q, rooms)) != 1 {
 			t.Fatalf("kind %d did not match its selected criteria", tc.kind)
 		}

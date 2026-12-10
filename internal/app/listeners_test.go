@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/connectivity/stun"
-	"github.com/princebyyourlogic/angelware/internal/game"
 	"github.com/princebyyourlogic/angelware/internal/games/familyfeud"
 	"github.com/princebyyourlogic/angelware/internal/games/outrun2006"
 	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
+	"github.com/princebyyourlogic/angelware/internal/service/stun"
 	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/princebyyourlogic/angelware/internal/title"
 )
 
 func availablePort(t *testing.T) int {
@@ -98,9 +98,9 @@ func TestListenersServeDifferentDiscoveryVersionsAndShutDown(t *testing.T) {
 }
 func TestTCPOnlyDefinition(t *testing.T) {
 	d := svr2007.Definition()
-	d.STUNPort = 0
-	d.AltPort = 0
-	app, err := Build(Config{Games: []GameConfig{{Game: d.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1"}}}, []game.Definition{d}, store.NewMemoryDB(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	d.Info.STUNPort = 0
+	d.Info.AltPort = 0
+	app, err := Build(Config{Games: []GameConfig{{Game: d.Info.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1"}}}, []title.Definition{d}, storage.NewMemoryDB(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

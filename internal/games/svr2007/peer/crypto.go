@@ -12,7 +12,7 @@ import (
 	"encoding/asn1"
 	"math/big"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/crypto"
+	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
 )
 
 const modulus uint64 = 2147483647

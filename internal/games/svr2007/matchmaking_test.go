@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 // Quick Match search captured from the retail game: type 1, 50 results, any match
@@ -113,11 +113,11 @@ func TestFullSessionsHidden(t *testing.T) {
 }
 
 func TestSearchOrdersByRankDistance(t *testing.T) {
-	var rooms []services.Candidate
+	var rooms []matchmaking.Candidate
 	for i, rank := range []int32{5, 1, 3} {
 		info := hostedSession(map[int]int32{gRankSelf: rank})
 		id := [8]byte{byte(i)}
-		rooms = append(rooms, services.Candidate{ID: id, Info: info, Order: uint64(i)})
+		rooms = append(rooms, matchmaking.Candidate{ID: id, Info: info, Order: uint64(i)})
 	}
 	q := quickMatch(t)
 	q.rank = 2

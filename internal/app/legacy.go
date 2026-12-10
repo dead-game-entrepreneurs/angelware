@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/connectivity/stun"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/auth"
+	"github.com/princebyyourlogic/angelware/internal/service/auth"
+	"github.com/princebyyourlogic/angelware/internal/service/stun"
 )
 
 type legacyConfig struct {

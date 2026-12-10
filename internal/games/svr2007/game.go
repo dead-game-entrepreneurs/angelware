@@ -3,11 +3,15 @@ package svr2007
 import (
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/connectivity/stun"
 	"github.com/princebyyourlogic/angelware/internal/game"
 	svrpeer "github.com/princebyyourlogic/angelware/internal/games/svr2007/peer"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/auth"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
+	"github.com/princebyyourlogic/angelware/internal/service/friends"
+	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
+	"github.com/princebyyourlogic/angelware/internal/service/stats"
+	"github.com/princebyyourlogic/angelware/internal/service/stun"
+	"github.com/princebyyourlogic/angelware/internal/title"
 )
 
 const Key = "svr2007"
@@ -18,45 +22,47 @@ type Settings struct {
 	Observer     bool `json:"observer"`
 }
 
-func Definition() game.Definition {
-	return game.Definition{Key: Key, TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Direct, DiscoveryVersion: 2, New: New}
+func Definition() title.Definition {
+	return title.Definition{Info: game.Info{Key: Key, TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Direct, DiscoveryVersion: 2}, Build: Build}
 }
-func New(o game.Options) (game.Runtime, error) {
+
+func Build(env title.Env) (title.Runtime, error) {
 	var settings Settings
-	if err := game.DecodeSettings(o.Settings, &settings); err != nil {
-		return game.Runtime{}, err
+	if err := game.DecodeSettings(env.Settings, &settings); err != nil {
+		return title.Runtime{}, err
 	}
-	if settings.Observer && (!settings.RelayRewrite || o.Connectivity == nil || o.Connectivity.Config.Mode != stun.Adaptive) {
-		return game.Runtime{}, fmt.Errorf("WWE observer requires adaptive mode and relay_rewrite")
+	if settings.Observer && (!settings.RelayRewrite || env.Connectivity == nil || env.Connectivity.Config.Mode != stun.Adaptive) {
+		return title.Runtime{}, fmt.Errorf("WWE observer requires adaptive mode and relay_rewrite")
 	}
-	mm := services.NewMatchmaking(o.Log)
+	mm := matchmaking.New(env.Log)
 	mm.Search = Search
 	mm.InspectConnectivity = InspectConnectivity
 	mm.Completed = func(before, after int) bool { return before < 2 && after == 2 }
-	s := &services.Server{Store: o.Store, Matchmaking: mm, Log: o.Log}
-	s.Register(services.MatchmakingService, services.MatchmakingHandler(mm))
-	s.Register(services.ProfilesService, Profiles)
-	s.Register(services.StatsService, services.Stats(StatsOptions()))
-	s.Register(services.FriendsService, services.Friends())
-	s.Register(services.MailboxService, services.Mailbox())
-	s.Register(services.StorageService, services.Files())
-	s.Register(services.TitleService, services.TitleUtilities())
-	a := &auth.Service{Game: Key, TitleID: TitleID, Store: o.Store, Sessions: o.Sessions, Mode: o.AuthMode, Log: o.Log}
-	if settings.RelayRewrite && o.Connectivity != nil && o.Connectivity.Config.Mode != stun.Direct {
-		peers := svrpeer.New(o.Log, mm.RoomKey)
+	lobby := title.Assemble(env, title.Lobby{
+		Matchmaking:    mm,
+		Profiles:       Profiles,
+		Stats:          stats.Handler(StatsOptions()),
+		Mailbox:        &mailbox.Options{},
+		Friends:        &friends.Options{},
+		Files:          true,
+		TitleUtilities: true,
+	})
+	a := title.Auth(env, TitleID, frame.Legacy)
+	if settings.RelayRewrite && env.Connectivity != nil && env.Connectivity.Config.Mode != stun.Direct {
+		peers := svrpeer.New(env.Log, mm.RoomKey)
 		a.ObserveLogin = peers.ObserveLogin
-		if err := o.Connectivity.RegisterPeerRewriter(Key, peers.Rewrite); err != nil {
-			return game.Runtime{}, err
+		if err := env.Connectivity.RegisterPeerRewriter(Key, peers.Rewrite); err != nil {
+			return title.Runtime{}, err
 		}
 	}
 	if settings.Observer {
-		mm.ObserveConnectivity = func(e services.ConnectivityEvent) {
+		mm.ObserveConnectivity = func(e matchmaking.ConnectivityEvent) {
 			if e.Created {
-				o.Connectivity.BeginObservation(e.Room, e.Host, e.Started)
+				env.Connectivity.BeginObservation(e.Room, e.Host, e.Started)
 			} else {
-				o.Connectivity.ObserveConnectivity(e.Room, e.Host, e.GuestIP, e.Started, e.At, e.UniqueGuest)
+				env.Connectivity.ObserveConnectivity(e.Room, e.Host, e.GuestIP, e.Started, e.At, e.UniqueGuest)
 			}
 		}
 	}
-	return game.Runtime{Auth: a, Lobby: s}, nil
+	return title.Runtime{Auth: a, Lobby: lobby}, nil
 }

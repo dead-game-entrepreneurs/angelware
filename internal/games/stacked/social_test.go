@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/friends"
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
 
@@ -13,9 +13,9 @@ func TestOlderFriendOperations(t *testing.T) {
 	ctx := bitbuf.Int(bitbuf.U8, 0)
 	other := bitbuf.Int(bitbuf.U64, 42)
 	for _, tc := range []struct{ wire, flag, want uint8 }{
-		{2, 1, services.FriendAccept}, {2, 0, services.FriendReject},
-		{8, 1, services.FriendInviteAccept}, {8, 0, services.FriendInviteReject},
-		{5, 1, services.FriendBlock},
+		{2, 1, friends.Accept}, {2, 0, friends.Reject},
+		{8, 1, friends.InviteAccept}, {8, 0, friends.InviteReject},
+		{5, 1, friends.Block},
 	} {
 		op, args, err := decodeFriends(tc.wire, []bitbuf.Field{ctx, other, bitbuf.Int(bitbuf.U8, uint64(tc.flag))})
 		if err != nil || op != tc.want || args[0].Type != other.Type || args[0].Int != other.Int {
@@ -31,7 +31,7 @@ func TestOlderFriendOperations(t *testing.T) {
 }
 
 func TestOlderNotificationLayout(t *testing.T) {
-	m := store.Message{ID: 1234, Type: 1, From: 42, FromName: "fixture", Created: time.Unix(1770000000, 0)}
+	m := storage.Message{ID: 1234, Type: 1, From: 42, FromName: "fixture", Created: time.Unix(1770000000, 0)}
 	f := MessageFields(m)
 	want := []uint8{bitbuf.I32, bitbuf.U64, bitbuf.I64, bitbuf.String, bitbuf.String, bitbuf.U64, bitbuf.String}
 	if len(f) != len(want) {

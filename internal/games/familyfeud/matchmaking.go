@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 // SLUS-214.46 0x1964d8: common seven fields, name, two game integers.
@@ -39,7 +39,7 @@ func ValidateSession(info []bitbuf.Field) error {
 
 // 0x19c650 requests query kind 2, maximum 20, required public openings 1.
 // Other linked query classes are not used by the traced menu path.
-func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candidate {
+func Search(query []bitbuf.Field, rooms []matchmaking.Candidate) []matchmaking.Candidate {
 	if len(query) != 3 {
 		return nil
 	}
@@ -52,7 +52,7 @@ func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candida
 	if kind != 2 || limit <= 0 || value < 1 || value > 2 {
 		return nil
 	}
-	var out []services.Candidate
+	var out []matchmaking.Candidate
 	for _, room := range rooms {
 		info := room.Info
 		if ValidateSession(info) != nil || info[3].Int <= info[4].Int {

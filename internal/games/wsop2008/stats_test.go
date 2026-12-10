@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
 
@@ -30,7 +30,7 @@ func TestRetailScoreOnlySubmissionAndResult(t *testing.T) {
 	if _, err := decodeStats(bad); err == nil {
 		t.Fatal("accepted targeted stats write")
 	}
-	out := encodeStats(store.RankedRow{UserID: 42, Name: string(bytes.Repeat([]byte{'x'}, 70)), Rank: 2, Rating: row.Rating})
+	out := encodeStats(storage.RankedRow{UserID: 42, Name: string(bytes.Repeat([]byte{'x'}, 70)), Rank: 2, Rating: row.Rating})
 	if len(out) != 4 || out[1].Type != bitbuf.I64 || int64(out[1].Int) != -5 || out[2].Int != 2 || len(out[3].Bytes) != 63 {
 		t.Fatalf("score-only result: %v", out)
 	}

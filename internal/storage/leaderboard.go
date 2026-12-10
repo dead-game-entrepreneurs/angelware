@@ -1,4 +1,4 @@
-package store
+package storage
 
 import (
 	"context"
@@ -43,12 +43,12 @@ func aroundStart(pos, limit int) int {
 func (m *Memory) ranked(board int32, ascending bool) []RankedRow {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.accounts.mu.Lock()
-	defer m.accounts.mu.Unlock()
+	m.shared.mu.Lock()
+	defer m.shared.mu.Unlock()
 	var rows []RankedRow
 	for k, r := range m.stats {
 		if int32(k[1]) == board {
-			rows = append(rows, RankedRow{UserID: uint64(k[0]), Name: m.accounts.values[uint64(k[0])].Name,
+			rows = append(rows, RankedRow{UserID: uint64(k[0]), Name: m.shared.accounts[uint64(k[0])].Name,
 				Rating: r.Rating, Values: r.Values, Extra: r.Extra})
 		}
 	}

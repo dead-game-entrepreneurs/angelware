@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"net/netip"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 )
 
 func nativePeers(info []bitbuf.Field) (int, bool) {

@@ -1,6 +1,8 @@
 package app
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestObserverConfiguration(t *testing.T) {
 	for _, tt := range []struct {

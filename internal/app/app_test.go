@@ -8,16 +8,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/connectivity/stun"
-	"github.com/princebyyourlogic/angelware/internal/game"
 	"github.com/princebyyourlogic/angelware/internal/games/codbro"
 	"github.com/princebyyourlogic/angelware/internal/games/familyfeud"
 	"github.com/princebyyourlogic/angelware/internal/games/outrun2006"
 	"github.com/princebyyourlogic/angelware/internal/games/stacked"
 	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
 	"github.com/princebyyourlogic/angelware/internal/games/wsop2008"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/frame"
+	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
+	"github.com/princebyyourlogic/angelware/internal/service/stun"
 	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/princebyyourlogic/angelware/internal/title"
 )
 
 func TestSingleIPExampleIncludesMixedSDKAndNativeDiscovery(t *testing.T) {
@@ -56,8 +56,8 @@ func TestSingleIPExampleIncludesMixedSDKAndNativeDiscovery(t *testing.T) {
 	}
 }
 
-func definitions() []game.Definition {
-	return []game.Definition{svr2007.Definition(), outrun2006.Definition(), codbro.Definition(), familyfeud.Definition(), wsop2008.Definition(), stacked.Definition()}
+func definitions() []title.Definition {
+	return []title.Definition{svr2007.Definition(), outrun2006.Definition(), codbro.Definition(), familyfeud.Definition(), wsop2008.Definition(), stacked.Definition()}
 }
 
 func TestStackedStandaloneListener(t *testing.T) {
@@ -119,7 +119,7 @@ func TestCommonSDKTransportAndDiscoveryOnlyChild(t *testing.T) {
 	}
 }
 func buildForTest(c Config) (*App, error) {
-	return Build(c, definitions(), store.NewMemoryDB(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return Build(c, definitions(), storage.NewMemoryDB(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 func TestBuildComposesGamesAndSharedTCP(t *testing.T) {
 	c := Config{Games: []GameConfig{

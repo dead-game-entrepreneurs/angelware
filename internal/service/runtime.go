@@ -1,0 +1,199 @@
+// Package service is the lobby framework shared by every title: the gateway
+// connection and its task envelope, login sessions, one Runtime per enabled
+// title, and the presence directory every title shares. Shared lobby services
+// live in the subpackages; titles compose them (see internal/title).
+package service
+
+import (
+	"context"
+	"log/slog"
+	"net"
+	"sync"
+
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/storage"
+)
+
+// Lobby service numbers: a task's gateway message type.
+const (
+	Stats          = 4
+	Matchmaking    = 5
+	Mailbox        = 6
+	Profiles       = 8
+	Friends        = 9
+	Storage        = 10
+	TitleUtilities = 12
+)
+
+// MsgPush is the gateway message that carries one unsolicited mailbox message.
+const MsgPush = msgPush
+
+// Handler answers one task of one lobby service.
+type Handler func(context.Context, *Conn, Task) []byte
+
+// Hook runs when a title's gateway connection opens or closes.
+type Hook func(context.Context, *Conn)
+
+// Runtime is one enabled title's lobby services. Register services and hooks
+// only while the title is being assembled.
+type Runtime struct {
+	Key   string
+	Store storage.Store
+	Log   *slog.Logger
+	// Presence is shared by every title, so friends see each other in any game.
+	Presence         *Presence
+	SignedTaskStatus bool
+	// Push delivers one notification to a connection of this title right away.
+	// The mailbox service installs it; without one, pushes are dropped.
+	Push     func(*Conn, storage.Message)
+	handlers map[uint8]Handler
+	opened   []Hook
+	closed   []Hook
+}
+
+// Register adds the handler for one lobby service.
+func (r *Runtime) Register(id uint8, h Handler) {
+	if r.handlers == nil {
+		r.handlers = map[uint8]Handler{}
+	}
+	if h == nil {
+		panic("service: nil handler")
+	}
+	if _, ok := r.handlers[id]; ok {
+		panic("service: duplicate handler")
+	}
+	r.handlers[id] = h
+}
+
+// Handles reports whether a lobby service is registered.
+func (r *Runtime) Handles(id uint8) bool { return r.handlers[id] != nil }
+
+// OnOpen and OnClose add hooks, run in registration order.
+func (r *Runtime) OnOpen(h Hook)  { r.opened = append(r.opened, h) }
+func (r *Runtime) OnClose(h Hook) { r.closed = append(r.closed, h) }
+
+// Conn is one player's gateway connection to one title.
+type Conn struct {
+	rt          *Runtime
+	client      Client
+	log         *slog.Logger
+	sess        Session
+	first, last bool
+}
+
+// Open implements Application.
+func (r *Runtime) Open(ctx context.Context, client Client) GatewayHandler {
+	c := &Conn{rt: r, client: client, log: client.Log(), sess: client.Session()}
+	if r.Presence != nil {
+		c.first = r.Presence.add(c)
+	}
+	for _, h := range r.opened {
+		h(ctx, c)
+	}
+	return c
+}
+
+// Handle implements GatewayHandler.
+func (c *Conn) Handle(ctx context.Context, t Task) []byte {
+	t.SignedStatus = c.rt.SignedTaskStatus
+	if h := c.rt.handlers[t.Service]; h != nil {
+		return h(ctx, c, t)
+	}
+	c.log.Warn("unsupported lobby service", "service", t.Service, "task", t.ID)
+	return ErrorReply(t, 1)
+}
+
+// Close implements GatewayHandler.
+func (c *Conn) Close(ctx context.Context) {
+	if c.rt.Presence != nil {
+		c.last = c.rt.Presence.remove(c)
+	}
+	for _, h := range c.rt.closed {
+		h(ctx, c)
+	}
+}
+
+func (c *Conn) Runtime() *Runtime    { return c.rt }
+func (c *Conn) Store() storage.Store { return c.rt.Store }
+func (c *Conn) Session() Session     { return c.sess }
+func (c *Conn) UserID() uint64       { return c.sess.UserID }
+func (c *Conn) Log() *slog.Logger    { return c.log }
+func (c *Conn) RemoteAddr() net.Addr { return c.client.RemoteAddr() }
+func (c *Conn) TrySend(msgType uint8, payload []byte) bool {
+	return c.client.TrySend(msgType, payload)
+}
+
+// FirstOnline reports whether this connection brought its player online in
+// any title; LastOnline, in close hooks, whether its end took them offline.
+func (c *Conn) FirstOnline() bool { return c.first }
+func (c *Conn) LastOnline() bool  { return c.last }
+
+// Push delivers m to this connection now if its title can, without blocking.
+func (c *Conn) Push(m storage.Message) {
+	if c.rt.Push != nil {
+		c.rt.Push(c, m)
+	}
+}
+
+// Fields is a convenience for title codecs; the envelope stays in Task.
+func Fields(t Task) ([]bitbuf.Field, error) { return t.Args.Fields() }
+
+// Presence tracks every player's open gateway connections across titles.
+type Presence struct {
+	mu    sync.Mutex
+	conns map[uint64][]*Conn
+}
+
+func NewPresence() *Presence { return &Presence{conns: map[uint64][]*Conn{}} }
+
+func (p *Presence) add(c *Conn) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	user := c.sess.UserID
+	p.conns[user] = append(p.conns[user], c)
+	return len(p.conns[user]) == 1
+}
+
+func (p *Presence) remove(c *Conn) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	user := c.sess.UserID
+	list := p.conns[user]
+	for i, other := range list {
+		if other == c {
+			list = append(list[:i:i], list[i+1:]...)
+			break
+		}
+	}
+	if len(list) == 0 {
+		delete(p.conns, user)
+		return true
+	}
+	p.conns[user] = list
+	return false
+}
+
+// Online reports whether a player has a gateway connection to any title.
+func (p *Presence) Online(user uint64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.conns[user]) > 0
+}
+
+// Conns returns a player's connections, oldest first.
+func (p *Presence) Conns(user uint64) []*Conn {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]*Conn(nil), p.conns[user]...)
+}
+
+// In returns a player's connections to one title, oldest first.
+func (p *Presence) In(rt *Runtime, user uint64) []*Conn {
+	var out []*Conn
+	for _, c := range p.Conns(user) {
+		if c.rt == rt {
+			out = append(out, c)
+		}
+	}
+	return out
+}

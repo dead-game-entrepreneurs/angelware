@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/crypto"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
+	"github.com/princebyyourlogic/angelware/internal/service/auth"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 func room() []bitbuf.Field {
@@ -45,7 +46,7 @@ func TestBrowseExcludesFullPrivateAndMalformedRooms(t *testing.T) {
 	private[5].Int = 8
 	private[6].Int = 1
 	bad[20].Type = bitbuf.Blob
-	rooms := []services.Candidate{{Info: public, Order: 2}, {Info: full, Order: 3}, {Info: private, Order: 4}, {Info: bad, Order: 5}, {Info: room(), Order: 1}}
+	rooms := []matchmaking.Candidate{{Info: public, Order: 2}, {Info: full, Order: 3}, {Info: private, Order: 4}, {Info: bad, Order: 5}, {Info: room(), Order: 1}}
 	query := []bitbuf.Field{bitbuf.Int(bitbuf.I32, 2), bitbuf.Int(bitbuf.I32, 1), bitbuf.Int(bitbuf.I32, 0), bitbuf.Int(bitbuf.I32, 0)}
 	got := Search(query, rooms)
 	if len(got) != 1 || got[0].Order != 1 {
@@ -57,7 +58,7 @@ func TestBrowseExcludesFullPrivateAndMalformedRooms(t *testing.T) {
 	}
 }
 func TestAccountIDMatchesSDKLowercaseASCII(t *testing.T) {
-	if AccountID([]byte("PokerUser")) != dwcrypto.UserID([]byte("pokeruser")) {
+	if auth.FoldedNameID([]byte("PokerUser")) != dwcrypto.UserID([]byte("pokeruser")) {
 		t.Fatal("wrong account identity")
 	}
 }
@@ -76,7 +77,7 @@ func TestRetailUnfilteredNineFieldQuery(t *testing.T) {
 	private[4].Int = 0
 	private[5].Int = 8
 	incompatible[22].Int = 0
-	rooms := []services.Candidate{{Info: full}, {Info: private}, {Info: incompatible}, {Info: open, Order: 2}, {Info: room(), Order: 1}}
+	rooms := []matchmaking.Candidate{{Info: full}, {Info: private}, {Info: incompatible}, {Info: open, Order: 2}, {Info: room(), Order: 1}}
 	got := Search(q, rooms)
 	if len(got) != 2 || got[0].Order != 1 || got[1].Order != 2 {
 		t.Fatal("retail unfiltered query missed public compatible rooms")

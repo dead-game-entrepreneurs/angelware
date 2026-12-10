@@ -4,22 +4,22 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/stats"
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
 
 // SDK writer 0x159a70 and game row 0x122600: no WWE flag byte; rating is
 // unsigned on the wire, followed by six u32 columns and optional i64 ghost ID.
-func StatsOptions(ascendingBoards []int32) services.StatsOptions {
+func StatsOptions(ascendingBoards []int32) stats.Options {
 	ascending := map[int32]bool{}
 	for _, board := range ascendingBoards {
 		ascending[board] = true
 	}
-	return services.StatsOptions{Ascending: func(board int32) bool { return ascending[board] }, DecodeWrite: decodeStats, EncodeRow: encodeStats, ParseRead: parseStatsRead}
+	return stats.Options{Ascending: func(board int32) bool { return ascending[board] }, DecodeWrite: decodeStats, EncodeRow: encodeStats, ParseRead: parseStatsRead}
 }
-func decodeStats(f []bitbuf.Field) (store.StatsRow, error) {
-	var row store.StatsRow
+func decodeStats(f []bitbuf.Field) (storage.StatsRow, error) {
+	var row storage.StatsRow
 	if len(f) != 10 && len(f) != 11 {
 		return row, fmt.Errorf("invalid OutRun stats length")
 	}
@@ -42,7 +42,7 @@ func decodeStats(f []bitbuf.Field) (store.StatsRow, error) {
 	}
 	return row, nil
 }
-func encodeStats(r store.RankedRow) []bitbuf.Field {
+func encodeStats(r storage.RankedRow) []bitbuf.Field {
 	name := r.Name
 	if len(name) > 63 {
 		name = name[:63]
@@ -56,14 +56,14 @@ func encodeStats(r store.RankedRow) []bitbuf.Field {
 	}
 	return out
 }
-func parseStatsRead(task uint8, f []bitbuf.Field) (services.StatsRead, error) {
+func parseStatsRead(task uint8, f []bitbuf.Field) (stats.Read, error) {
 	if task != 6 {
-		return services.ParseStatsRead(task, f)
+		return stats.ParseRead(task, f)
 	}
 	// Custom query 0x122e18: i32 kind, i32 count, u32 board, u64 user,
 	// u32 mode. The title's read UI supplies a user as the ranking pivot.
 	if len(f) != 6 || f[0].Type != bitbuf.U8 || f[1].Type != bitbuf.I32 || f[2].Type != bitbuf.I32 || f[3].Type != bitbuf.U32 || f[4].Type != bitbuf.U64 || f[5].Type != bitbuf.U32 {
-		return services.StatsRead{}, fmt.Errorf("invalid OutRun stats query")
+		return stats.Read{}, fmt.Errorf("invalid OutRun stats query")
 	}
-	return services.StatsRead{Board: int32(f[3].Int), User: f[4].Int, Position: 1, Limit: int(int32(f[2].Int))}, nil
+	return stats.Read{Board: int32(f[3].Int), User: f[4].Int, Position: 1, Limit: int(int32(f[2].Int))}, nil
 }

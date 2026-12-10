@@ -4,8 +4,8 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 func room() []bitbuf.Field {
@@ -20,7 +20,7 @@ func TestPS2SearchCriteriaAndCapacity(t *testing.T) {
 	for range 13 {
 		query = append(query, bitbuf.Int(bitbuf.I32, 0x7fffffff))
 	}
-	rooms := []services.Candidate{{Info: room(), Order: 3}}
+	rooms := []matchmaking.Candidate{{Info: room(), Order: 3}}
 	if got := Search(query, rooms); len(got) != 1 {
 		t.Fatal("retail wildcard query missed room")
 	}
@@ -82,7 +82,7 @@ func TestRetailQuickGameRequest(t *testing.T) {
 			t.Fatal("retail any criterion changed")
 		}
 	}
-	if got := Search(query, []services.Candidate{{Info: room(), Order: 1}}); len(got) != 1 {
+	if got := Search(query, []matchmaking.Candidate{{Info: room(), Order: 1}}); len(got) != 1 {
 		t.Fatal("real Quick Game request did not match an open room")
 	}
 }

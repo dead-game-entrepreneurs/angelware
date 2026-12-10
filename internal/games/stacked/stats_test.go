@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service"
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
 
@@ -15,7 +15,7 @@ func TestStatsColumnsKeepBitsAndUseSignedReadMarkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := statsReply(services.Task{ID: 3, SignedStatus: true}, []store.RankedRow{{UserID: 42, Rating: row.Rating, Extra: row.Extra}}, 100)
+	b := statsReply(service.Task{ID: 3, SignedStatus: true}, []storage.RankedRow{{UserID: 42, Rating: row.Rating, Extra: row.Extra}}, 100)
 	r, _ := bitbuf.NewReader(b)
 	got, err := r.Fields()
 	// slot, sequence, I32 status, task, I32 count, UID, rating, columns.

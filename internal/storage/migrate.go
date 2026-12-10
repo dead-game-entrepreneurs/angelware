@@ -1,4 +1,4 @@
-package store
+package storage
 
 import (
 	"context"
@@ -36,7 +36,7 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 	if current > len(entries) {
-		return fmt.Errorf("store: database migration %d is newer than this binary", current)
+		return fmt.Errorf("storage: database migration %d is newer than this binary", current)
 	}
 	for _, entry := range entries {
 		version, err := strconv.Atoi(strings.SplitN(entry.Name(), "_", 2)[0])
@@ -47,14 +47,14 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 			continue
 		}
 		if version != current+1 {
-			return fmt.Errorf("store: missing migration %d", current+1)
+			return fmt.Errorf("storage: missing migration %d", current+1)
 		}
 		sql, err := migrations.ReadFile("migrations/" + entry.Name())
 		if err != nil {
 			return err
 		}
 		if _, err = tx.Exec(ctx, string(sql)); err != nil {
-			return fmt.Errorf("store: migration %s: %w", entry.Name(), err)
+			return fmt.Errorf("storage: migration %s: %w", entry.Name(), err)
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO angelware_migrations (version) VALUES ($1)`, version); err != nil {
 			return err

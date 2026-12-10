@@ -3,8 +3,8 @@ package familyfeud
 import (
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 func testRoom(name string, used uint64) []bitbuf.Field {
@@ -16,7 +16,7 @@ func testRoom(name string, used uint64) []bitbuf.Field {
 }
 
 func TestPublicOpenSearchAndMalformedSchemas(t *testing.T) {
-	rooms := []services.Candidate{{Info: testRoom("new", 1), Order: 2}, {Info: testRoom("full", 2), Order: 0}, {Info: testRoom("old", 1), Order: 1}}
+	rooms := []matchmaking.Candidate{{Info: testRoom("new", 1), Order: 2}, {Info: testRoom("full", 2), Order: 0}, {Info: testRoom("old", 1), Order: 1}}
 	q := []bitbuf.Field{bitbuf.Int(bitbuf.I32, 2), bitbuf.Int(bitbuf.I32, 20), bitbuf.Int(bitbuf.I32, 1)}
 	got := Search(q, rooms)
 	if len(got) != 2 || got[0].Order != 1 || got[1].Order != 2 {

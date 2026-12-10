@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 // 0x1365d8/0x136878: seven common fields, thirteen I32s, name[64], two I32s.
@@ -43,7 +43,7 @@ func ValidateSession(info []bitbuf.Field) error {
 // 0x17fcb0 constructs kinds 1 and 2. The retail unfiltered search uses kind 1,
 // six wildcard criteria (0x7fffffff), and compatibility flag 1. Restrictive
 // detailed filters remain unsupported; never silently broaden such a query.
-func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candidate {
+func Search(query []bitbuf.Field, rooms []matchmaking.Candidate) []matchmaking.Candidate {
 	if len(query) != 4 && len(query) != 9 {
 		return nil
 	}
@@ -69,7 +69,7 @@ func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candida
 			}
 		}
 	}
-	var out []services.Candidate
+	var out []matchmaking.Candidate
 	for _, r := range rooms {
 		if ValidateSession(r.Info) != nil || r.Info[3].Int <= r.Info[4].Int {
 			continue

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 // SLUS-212.74: session serializer 0x121b80, query 0x129cb8, builder
@@ -28,7 +28,7 @@ func ValidateSession(info []bitbuf.Field) error {
 	}
 	return nil
 }
-func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candidate {
+func Search(query []bitbuf.Field, rooms []matchmaking.Candidate) []matchmaking.Candidate {
 	if len(query) != 15 || query[0].Type != bitbuf.I32 || query[0].Int != 1 || query[1].Type != bitbuf.I32 {
 		return nil
 	}
@@ -42,7 +42,7 @@ func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candida
 			return nil
 		}
 	}
-	var out []services.Candidate
+	var out []matchmaking.Candidate
 	for _, room := range rooms {
 		info := room.Info
 		if ValidateSession(info) != nil {
