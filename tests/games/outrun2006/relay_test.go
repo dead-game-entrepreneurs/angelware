@@ -11,12 +11,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/games/outrun2006"
-	"github.com/princebyyourlogic/angelware/internal/games/outrun2006/peer"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/outrun2006"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/outrun2006/peer"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 type relayTestClient struct{ value service.Session }

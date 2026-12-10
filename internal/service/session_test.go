@@ -13,9 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/dwcrypto"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
 )
 
 // A login reads the account, then issues a ticket; a deletion deletes, then

@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/server"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/auth"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/server"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 type App struct {

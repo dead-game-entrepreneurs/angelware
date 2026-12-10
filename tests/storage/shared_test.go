@@ -7,8 +7,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/tests/support/pgtest"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/tests/support/pgtest"
 )
 
 // Every Database must give the same answers; each suite runs on both.

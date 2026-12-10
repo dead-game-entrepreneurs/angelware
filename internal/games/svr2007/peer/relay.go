@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/dwcrypto"
 )
 
 const (

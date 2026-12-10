@@ -2,11 +2,11 @@
 package familyfeud
 
 import (
-	"github.com/princebyyourlogic/angelware/internal/game"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/game"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 const Key = "familyfeud"

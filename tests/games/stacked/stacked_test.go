@@ -7,12 +7,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/games/stacked"
-	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/tests/support/titletest"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/stacked"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/svr2007"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/dwcrypto"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/tests/support/titletest"
 )
 
 func TestStackedFriendsMailboxAndInvitation(t *testing.T) {

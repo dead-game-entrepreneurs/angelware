@@ -12,13 +12,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/app"
-	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/internal/title"
-	"github.com/princebyyourlogic/angelware/tests/support/titletest"
+	"github.com/dead-game-entrepreneurs/angelware/internal/app"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/svr2007"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/dwcrypto"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/tests/support/titletest"
 )
 
 type lockedBuffer struct {

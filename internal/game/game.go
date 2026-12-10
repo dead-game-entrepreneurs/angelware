@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
 )
 
 // Info is a title's identity and default listeners.

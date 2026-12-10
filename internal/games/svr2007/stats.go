@@ -3,9 +3,9 @@ package svr2007
 import (
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service/stats"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stats"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 func StatsOptions() stats.Options {

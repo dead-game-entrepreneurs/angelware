@@ -3,15 +3,15 @@ package svr2007
 import (
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/game"
-	svrpeer "github.com/princebyyourlogic/angelware/internal/games/svr2007/peer"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service/friends"
-	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
-	"github.com/princebyyourlogic/angelware/internal/service/stats"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/game"
+	svrpeer "github.com/dead-game-entrepreneurs/angelware/internal/games/svr2007/peer"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/friends"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/mailbox"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stats"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 const Key = "svr2007"

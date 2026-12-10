@@ -6,9 +6,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // Storage, lobby service 10 (senders LBYM 0x70808..0x70f98, CDWStorageProcess;

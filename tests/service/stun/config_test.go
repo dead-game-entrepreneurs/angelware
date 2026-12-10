@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
 )
 
 var (

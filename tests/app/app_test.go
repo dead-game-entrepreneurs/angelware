@@ -9,17 +9,17 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/app"
-	"github.com/princebyyourlogic/angelware/internal/games/codbro"
-	"github.com/princebyyourlogic/angelware/internal/games/familyfeud"
-	"github.com/princebyyourlogic/angelware/internal/games/outrun2006"
-	"github.com/princebyyourlogic/angelware/internal/games/stacked"
-	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
-	"github.com/princebyyourlogic/angelware/internal/games/wsop2008"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/app"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/codbro"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/familyfeud"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/outrun2006"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/stacked"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/svr2007"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/wsop2008"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 func TestSingleIPExampleIncludesMixedSDKAndNativeDiscovery(t *testing.T) {

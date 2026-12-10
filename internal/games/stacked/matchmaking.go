@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
 )
 
 // 0x20f598/0x20fa60: seven common fields (33-byte CommonAddr), 25 U32s,
