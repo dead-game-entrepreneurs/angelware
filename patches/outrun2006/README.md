@@ -8,7 +8,7 @@ relay protocol. Adaptive routing for OutRun has not been implemented.
 
 Supported disc: **SLUS-21274, CRC 38C16493**. Other regions/revisions need separate verified hooks.
 For PCAP and the unpatched Sockets workaround, see the
-[PCSX2 / OutRun connection options](../../README.md#pcsx2-outrun-2006).
+[PCSX2 / OutRun connection options](../../docs/playing.md#pcsx2-connection-options).
 
 ## Setup
 

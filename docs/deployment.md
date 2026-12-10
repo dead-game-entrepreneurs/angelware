@@ -12,6 +12,120 @@ when both Stacked and OutRun are enabled. Redirect each game's title-specific na
 and the four generic SDK discovery names listed in the README. Stacked adds no
 listening ports or database migration; its native gameplay uses peer UDP 4070.
 
+## Configuration
+
+### Settings
+
+The legacy environment configuration (`.env`) starts WWE and, optionally, CoD
+BRO. | Variable | Default | What it does |
+| --- | --- | --- |
+| `ANGELWARE_PUBLIC_IP` | required | IPv4 address players reach the server on |
+| `POSTGRES_PASSWORD` | required | Database password |
+| `ANGELWARE_BIND` | `0.0.0.0` | Address to listen on |
+| `ANGELWARE_PORT` | `3074` | Main port, TCP and UDP (the game expects 3074) |
+| `ANGELWARE_STUN_ALT_PORT` | `3075` | Second UDP port for NAT detection |
+| `ANGELWARE_STUN_MODE` | `direct` | SvR 2007 connection mode; keep `direct` (see below) |
+| `ANGELWARE_SVR_RELAY_REWRITE` | `off` | Experimental SvR match-address rewrite on relayed connections; see below |
+| `ANGELWARE_SVR_OBSERVER` | `off` | Observe authenticated stock-host peer-count reports; requires adaptive + rewrite |
+| `ANGELWARE_BRO` | `on` | `off` disables the CoD BRO service |
+| `ANGELWARE_BRO_PORT`, `ANGELWARE_BRO_ALT_PORT` | `2273`, `2274` | CoD BRO's NAT detection ports |
+| `ANGELWARE_BRO_MODE` | `relay` | CoD BRO connection mode (see below) |
+| `ANGELWARE_RELAY_PORTS` | `20000-20199` | UDP ports for relay endpoints, one per player |
+| `ANGELWARE_RELAY_MAX_CLIENTS` | `64` | Players a title's relay serves at once |
+| `ANGELWARE_DIRECT_WINDOW` | `1.0` | Seconds `adaptive` lets a direct connection try before offering the relay |
+| `ANGELWARE_PG_PORT` | `55433` | Local-only port PostgreSQL is published on |
+| `ANGELWARE_AUTH_MODE` | `verify` | `verify` checks passwords. `open` lets anyone log in as any name |
+| `ANGELWARE_LOG_LEVEL` | `info` | `debug` logs every lobby request (sizes and timing, never contents); see [logging](logging.md) |
+
+### Multiple games
+
+The original environment variables continue to start WWE and optional CoD BRO. To select games
+and give each its own network addresses, copy `configs/angelware.example.json` to
+`configs/angelware.json`, replace the example IPs, and set
+`ANGELWARE_CONFIG=/etc/angelware/angelware.json` in `.env`. Compose mounts `configs/` at that path.
+Outside Docker, set `ANGELWARE_CONFIG` to the local file path. The database URL can remain in
+`ANGELWARE_DATABASE_URL`; it does not need to appear in the JSON file.
+
+The JSON file selects enabled games. Each entry supplies `game`, `bind`, `public_ip`, optional
+`tcp_port`, `stun`, and game-specific `options`. Unknown game names and options fail startup.
+Defaults come from the game's definition. Empty `games` is an error.
+
+WWE, OutRun, Family Feud, WSOP 2008 and Stacked can share one IPv4 and UDP
+3074/3075 with [`configs/single-ip.example.json`](../configs/single-ip.example.json).
+Give every entry the same `bind` and `public_ip`. Family Feud, WSOP and Stacked use
+`"stun": { "share_transport_with": "svr2007" }`; OutRun uses
+`"stun": { "share_with": "svr2007" }` and retains its native peer transport.
+Rooms, invitations and lobby handlers remain game-scoped; accounts and friends are
+shared by every game. WWE's peer hook only
+rewrites packets bound to WWE room keys.
+
+The shared SDK transport accepts both discovery formats and replies in the client's
+format. Stacked and OutRun both send padded v1 discovery, which carries no game or
+DNS name, so enabling both uses the owner's common real-address discovery policy.
+Use **adaptive** mode for the example: SDK games can fall back to the relay, while
+OutRun's optional PNACH gameplay relay stays on UDP 3658. Discovery-only clients
+with an overlapping format share SDK discovery state and relay capacity. Always-relay
+mode is rejected for that overlap because it would advertise virtual SDK addresses
+to OutRun. Without an overlapping SDK member, OutRun keeps its separate direct
+discovery router. This does not enable adaptive OutRun gameplay.
+
+Sharing aliases cannot chain or override the owner's listener settings. Titles requiring different
+SDK routing policies need separate addresses/listeners. Ambiguous binds fail startup.
+TCP auth/lobby routes by title ID and ticket. CoD BRO uses UDP 2273/2274 on the same IP.
+Behind NAT, forward the selected ports to the configured server bind address.
+
+Games that use account names and passwords share those credentials, along with friends, friend requests, blocks
+and friend notifications. Rooms, game invitations, profiles, statistics and uploaded files remain separate. Existing gameplay records migrate into `svr2007`; existing
+credentials become unified accounts. Numbered migrations run transactionally under
+a database lock. Take a database backup before upgrading an existing installation; older binaries
+cannot use the new schema.
+
+### Connection modes
+
+Each game's NAT service runs in one of three modes, all on a single public IPv4 address:
+
+- **`direct`**: players connect to each other directly; angelware only introduces them. Players
+  behind strict NATs may fail to connect. This is how SvR 2007 has been tested.
+- **`relay`**: every player is given a relay endpoint on this server and all peer traffic flows
+  through it. The game sees every player as Open NAT, so anyone can play with anyone, at the cost of
+  server bandwidth and an extra hop.
+- **`adaptive`**: players keep their real addresses and try to connect directly first. If a direct
+  connection hasn't worked within `ANGELWARE_DIRECT_WINDOW`, the relay is offered instead.
+
+All players must sign in again and create new rooms after the mode changes. The relay and adaptive
+modes are a port of codstun, written for CoD BRO.
+
+**SvR 2007 defaults to `direct`; relay mode needs the experimental rewrite below.** Its matches don't run over DemonWare. The game's own netcode
+connects to the host's public address, or to the host's LAN address when both players share a public
+IP. Every relay endpoint shares the server's IP, so in `relay` mode every pair takes the LAN branch
+and the match fails. The host sends the address the joiner uses over an encrypted DemonWare peer
+channel, which the ordinary relay forwards unchanged. Rewriting only the matchmaking result does
+not work: the host replaces that result after joining.
+
+An experimental fix is available with `ANGELWARE_SVR_RELAY_REWRITE=on` and `ANGELWARE_STUN_MODE=relay`
+or `adaptive`. The server records login randomness, reconstructs a peer key against the actual
+handshake public key, and rewrites both host-address copies in the encrypted join-accept to the
+host's relay endpoint. It then re-encrypts the packet and recomputes its HMAC. Only connections
+already admitted to a relay pair are changed; direct connections retain their addresses.
+Captured-packet tests pass for distinct and shared public IPs. Live two-client tests reached
+controllable gameplay through both adaptive branches: blocked direct UDP triggered relay fallback
+and verified game DATA/ACK cycles through the relay; a fresh unblocked room used direct game
+DATA/ACKs with no relay-port game traffic. Both players must sign in again and create a new room
+after enabling it. See
+[peer encryption and relay rewriting](games/svr2007/peer-encryption.md).
+
+`ANGELWARE_SVR_OBSERVER=on` observes the stock host's authenticated matchmaking updates.
+A fresh two-player room changing from fewer than two native peers to two can confirm prematch
+connection completion when exactly one guest gateway received its room key and that guest's IP
+identifies one registered non-host UDP endpoint. The observer checks room generation, ownership,
+and relay admission before recording a direct result. A current direct result suppresses extra
+relay offers only for that same outstanding signed traversal. Multiple key recipients, ambiguous
+UDP registrations, or missing reports remain unmeasured and keep native-retry fallback intact.
+It adds no peer, opens no extra UDP port, and does not alter room capacity. This measures native
+prematch completion, not the later GSS address's reachability.
+
+Without `ANGELWARE_SVR_RELAY_REWRITE=on`, `adaptive` can help the lobby join, but the match still goes direct.
+
 ## Automatic deployment
 
 [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs when

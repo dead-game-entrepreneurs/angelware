@@ -261,8 +261,8 @@ own admission and routing state.
    unless it is account or social data, and add a numbered migration.
 5. Register it in `definitions` in `cmd/angelware/main.go`, add it to
    `configs/angelware.example.json` (and `configs/single-ip.example.json` if it
-   shares the SDK transport), and to the DNS, ports and status sections of the
-   README.
+   shares the SDK transport), to the supported-games, DNS and ports tables of
+   the README, and a section in [connecting a game](playing.md).
 6. Add its row to the [composition table](services/README.md#composition).
 7. Test it over the wire in `tests/games/<key>` with `tests/support/titletest`,
    using synthetic accounts and frames, and add it to the multi-title builder
