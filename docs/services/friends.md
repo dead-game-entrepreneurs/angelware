@@ -36,6 +36,7 @@ title closes, their pending invitations in that title are withdrawn.
 | `Decode` | task id is the operation | SDKs that renumber or combine operations (Stacked) |
 | `EncodeListReply` | `service.ListReply` | another list envelope or presence type |
 
-Tests: `tests/games/svr2007` (requests, mailbox, presence),
+Tests: `tests/service/friends` (reconnect during invitation cleanup),
+`tests/games/svr2007` (requests, mailbox, presence),
 `tests/games/{wsop2008,stacked}` (title variants), `tests/server` (friends and
 presence across titles).

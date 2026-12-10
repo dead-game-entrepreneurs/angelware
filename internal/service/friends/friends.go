@@ -111,24 +111,21 @@ func New(rt *service.Runtime, mail Notifier, o Options) *Service {
 func (s *Service) closed(ctx context.Context, c *service.Conn) {
 	ctx = context.WithoutCancel(ctx)
 	me := c.UserID()
-	// Decide under the invitation lock, so a replacement connection's new
-	// invitation is never withdrawn by the old connection closing.
-	var invitees []uint64
+	// Decide and clear under the invitation lock, so a replacement connection's
+	// new invitation (map entry or notification) is never withdrawn by this close.
 	s.mu.Lock()
 	if s.rt.Presence == nil || len(s.rt.Presence.In(s.rt, me)) == 0 {
 		for key := range s.invites {
-			if key[0] == me {
-				delete(s.invites, key)
-				invitees = append(invitees, key[1])
+			if key[0] != me {
+				continue
+			}
+			delete(s.invites, key)
+			if err := s.mail.Clear(ctx, key[1], me, mailbox.Invite); err != nil {
+				s.rt.Log.Error("clear disconnected host invitation", "err", err)
 			}
 		}
 	}
 	s.mu.Unlock()
-	for _, to := range invitees {
-		if err := s.mail.Clear(ctx, to, me, mailbox.Invite); err != nil {
-			s.rt.Log.Error("clear disconnected host invitation", "err", err)
-		}
-	}
 	if c.LastOnline() {
 		s.announce(ctx, c, mailbox.FriendOffline)
 	}
