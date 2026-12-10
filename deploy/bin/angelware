@@ -6,6 +6,7 @@ base=$(cd "$(dirname "$0")/.." && pwd)
 files=(-f "$base/current/compose.yaml")
 [[ -e $base/shared/beta ]] && files+=(-f "$base/current/compose.beta.yaml")
 # A shared/.env from before the postgres profile keeps the bundled database, as in the deploy script.
-grep -q '^COMPOSE_PROFILES=' "$base/shared/.env" || export COMPOSE_PROFILES=postgres
+grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*=' "$base/shared/.env" ||
+  export COMPOSE_PROFILES=postgres
 exec docker compose --project-name angelware --env-file "$base/shared/.env" \
   "${files[@]}" -f "$base/shared/compose.local.yaml" "$@"

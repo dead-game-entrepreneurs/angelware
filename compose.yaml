@@ -75,14 +75,30 @@ services:
       start_period: 120s
       start_interval: 2s
 
-  # A PostgreSQL client for the deploy and backup scripts' dumps and restores in either mode;
-  # only `docker compose run` starts it.
+  # A PostgreSQL client for dumps and restores of exactly the database angelware uses, in
+  # either mode; only `docker compose run` starts it. Commands connect with -d "$PGURL".
   pg-client:
     image: postgres:18
     profiles: [pg-client]
     network_mode: host
     environment:
       ANGELWARE_DATABASE_URL: *database-url
+    # Moves the URL's percent-encoded password into PGPASSWORD, out of every client's arguments.
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        url=$$ANGELWARE_DATABASE_URL rest=$${ANGELWARE_DATABASE_URL#*://}
+        unset ANGELWARE_DATABASE_URL
+        if [[ $$rest == *@* && $${rest%%@*} == *:* ]]; then
+          auth=$${rest%%@*} pw=$${auth#*:}
+          pw=$${pw//\\/\\\\}
+          export PGPASSWORD="$$(printf '%b' "$${pw//%/\\x}")"
+          url=$${url%%://*}://$${auth%%:*}@$${rest#*@}
+        fi
+        export PGURL=$$url
+        exec "$$@"
+      - pg-client
 
 volumes:
   postgres:

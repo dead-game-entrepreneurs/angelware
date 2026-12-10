@@ -96,6 +96,6 @@ jobs:
           trap '"${compose[@]}" logs --no-color angelware | tail -50; "${compose[@]}" down --volumes; docker rm -f external-pg' EXIT
           test "$("${compose[@]}" config --services)" = angelware
           "${compose[@]}" up -d --wait --wait-timeout 120
-          "${compose[@]}" run --rm --no-deps -T pg-client sh -c 'exec pg_dump -d "$ANGELWARE_DATABASE_URL" -Fc' > external.dump
+          "${compose[@]}" run --rm --no-deps -T pg-client sh -c 'exec pg_dump -d "$PGURL" -Fc' > external.dump
           "${compose[@]}" run --rm --no-deps -T pg-client pg_restore --list < external.dump | grep 'TABLE public accounts' > /dev/null
           echo 'Compose stack started healthy with an external PostgreSQL.'

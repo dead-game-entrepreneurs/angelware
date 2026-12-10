@@ -252,9 +252,17 @@ func TestStatsListsTitlesWithNobodyOnline(t *testing.T) {
 
 // The listener serves both paths over loopback and the healthcheck uses it.
 func TestHTTPListenerServesHealthAndStats(t *testing.T) {
-	port := availablePort(t)
+	ports := map[int]bool{}
+	for len(ports) < 4 { // availablePort closes its listener, so calls can repeat
+		ports[availablePort(t)] = true
+	}
+	var p []int
+	for port := range ports {
+		p = append(p, port)
+	}
+	port := p[0]
 	cfg := app.Config{HTTPBind: "127.0.0.1", HTTPPort: port, Games: []app.GameConfig{{Game: svr2007.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1",
-		TCPPort: availablePort(t), STUN: app.Connectivity{Port: availablePort(t), AltPort: availablePort(t)}}}}
+		TCPPort: p[1], STUN: app.Connectivity{Port: p[2], AltPort: p[3]}}}}
 	defs := []title.Definition{svr2007.Definition()}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

@@ -155,12 +155,13 @@ scoped by a `game_id` column, not by schemas.
    start-up. To move existing data, restore a dump into it first (as under
    [automatic deployment](#automatic-deployment)) with AngelWare stopped.
 
-Dumps and restores in this mode use the `pg-client` Compose service: a
+Dumps and restores, in either mode, use the `pg-client` Compose service: a
 throwaway `postgres:18` container on the host network that gets the same
-`ANGELWARE_DATABASE_URL` as AngelWare, so nothing is installed on the host and
-the password never appears on a command line. `docker compose run --rm --no-deps
--T pg-client sh -c 'exec pg_dump -d "$ANGELWARE_DATABASE_URL" -Fc' > angelware.dump`
-takes a dump. Without the profile, `docker compose down` leaves a bundled
+`ANGELWARE_DATABASE_URL` as AngelWare, so it always reaches the database
+AngelWare uses and nothing is installed on the host. Its entrypoint moves the
+URL's password into `PGPASSWORD` and gives commands the rest as `$PGURL`, so the
+password is in no process's arguments. `docker compose run --rm --no-deps -T
+pg-client sh -c 'exec pg_dump -d "$PGURL" -Fc' > angelware.dump` takes a dump. Without the profile, `docker compose down` leaves a bundled
 PostgreSQL that is still running alone; stop it with
 `COMPOSE_PROFILES=postgres docker compose stop postgres` once nothing needs it.
 
@@ -198,7 +199,7 @@ curl -s 127.0.0.1:18100/api/v1/stats    # the public stats document (docs/stats-
 ```
 
 With an external database, the `psql` line is
-`bin/angelware run --rm --no-deps -T pg-client sh -c 'exec psql -d "$ANGELWARE_DATABASE_URL" -c "select max(version) from angelware_migrations"'`.
+`bin/angelware run --rm --no-deps -T pg-client sh -c 'exec psql -d "$PGURL" -c "select max(version) from angelware_migrations"'`.
 
 The healthcheck runs `angelware health`, which connects to every enabled TCP
 listener and requests `/healthz` from the HTTP listener. In a plain checkout the same commands are `docker compose ...` with
@@ -222,8 +223,9 @@ its backups are as private as passwords.
 `pg_dump` into `backups/<timestamp>/angelware.dump`, checks it with
 `pg_restore --list` and keeps the fourteen newest;
 `/etc/cron.d/angelware-backup` runs it at 03:37 UTC, logging to
-`shared/backup.log`. It dumps the bundled database with `exec postgres` and an
-external one through `pg-client`, under the deployment lock. Each
+`shared/backup.log`. It dumps through `pg-client`, so it always takes the
+database AngelWare uses, under the deployment lock, and writes that database's
+identity (cluster system identifier and name) to `database` beside the dump. Each
 deployment also takes its own dump into `backups/pre-deploy-<timestamp>-<revision>/`
 before starting the new release, and keeps the ten newest. To restore one, use
 the procedure under [automatic deployment](#automatic-deployment).
@@ -245,12 +247,12 @@ key that may run only [`deploy/angelware-deploy`](../deploy/angelware-deploy):
    capture image when `shared/beta` exists);
 4. take this deployment's own `pg_dump` into
    `backups/pre-deploy-<timestamp>-<revision>/angelware.dump`, printing its path
-   (migrations cannot be undone by an older image). It uses the deployed
-   release's Compose file, before any change the candidate makes: the bundled
-   PostgreSQL (started if it is stopped) when that file enables it, otherwise
-   the external database through `pg-client`. Only a host's first deployment
-   with the bundled database, no `current` release and no PostgreSQL volume,
-   skips it;
+   (migrations cannot be undone by an older image). It dumps the database the
+   candidate will migrate, through the candidate's `pg-client`, and records its
+   identity in `database` beside the dump. A bundled PostgreSQL is first started
+   (if stopped) from the deployed release's Compose file, before any change the
+   candidate makes to it. Only a host's first deployment with the bundled
+   database, no `current` release and no PostgreSQL volume, skips it;
 5. tag the running image `angelware:rollback`, make the new one
    `angelware:local`, and `docker compose up -d --no-build --wait`. The
    container is healthy once `angelware health` (the image's healthcheck)
@@ -261,9 +263,11 @@ key that may run only [`deploy/angelware-deploy`](../deploy/angelware-deploy):
    newest pre-deploy dumps.
 
 A failed deployment whose rollback did not come up healthy writes
-`shared/recovery-required`, naming its dump; until that file is removed the
-deploy script refuses every revision. To restore the bundled database, with the
-deployment lock held:
+`shared/recovery-required`, naming its dump and database; until that file is
+removed the deploy script refuses every revision. Both restores below first
+check that the configuration still points at the database the dump came from
+(dumps from before this check have no `database` file; skip that line for
+them). To restore the bundled database, with the deployment lock held:
 
 ```sh
 dump=backups/pre-deploy-<timestamp>-<revision>/angelware.dump  # from the deploy's output
@@ -271,9 +275,11 @@ cd ~/angelware-service && bash -euo pipefail -s "$dump" <<'RESTORE'
 dump=$1
 exec 9>shared/deployment.lock && flock 9   # no deployment can start meanwhile
 readlink current                           # the release the dump belongs to
+dbid() { bin/angelware run --rm --no-deps -T pg-client sh -c 'exec psql -XAt -d "$PGURL" -c "select system_identifier, current_database() from pg_control_system()"' < /dev/null; }
 bin/angelware stop angelware
 bin/angelware up -d --no-build --wait postgres
 test "$(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' angelware-postgres-1)" = "angelware_postgres "
+test "$(dbid)" = "$(cat "$(dirname "$dump")/database")"   # the database the dump came from
 bin/angelware exec -T postgres pg_restore --list < "$dump" > /dev/null
 bin/angelware exec -T postgres dropdb -U angelware --if-exists angelware < /dev/null
 bin/angelware exec -T postgres createdb -U angelware angelware < /dev/null
@@ -294,10 +300,12 @@ cd ~/angelware-service && bash -euo pipefail -s "$dump" <<'RESTORE'
 dump=$1
 exec 9>shared/deployment.lock && flock 9   # no deployment can start meanwhile
 readlink current                           # the release the dump belongs to
+dbid() { bin/angelware run --rm --no-deps -T pg-client sh -c 'exec psql -XAt -d "$PGURL" -c "select system_identifier, current_database() from pg_control_system()"' < /dev/null; }
+test "$(dbid)" = "$(cat "$(dirname "$dump")/database")"   # the database the dump came from
 bin/angelware stop angelware
 bin/angelware run --rm --no-deps -T pg-client pg_restore --list < "$dump" > /dev/null
 bin/angelware run --rm --no-deps -T pg-client sh -euc 'pg_restore --no-owner -f /tmp/restore.sql
-  psql -X -q -1 -v ON_ERROR_STOP=1 -d "$ANGELWARE_DATABASE_URL" -c "DROP OWNED BY CURRENT_USER" -f /tmp/restore.sql' \
+  psql -X -q -1 -v ON_ERROR_STOP=1 -d "$PGURL" -c "DROP OWNED BY CURRENT_USER" -f /tmp/restore.sql' \
   < "$dump" > /dev/null
 bin/angelware up -d --no-build --wait --wait-timeout 120 angelware
 rm -f shared/recovery-required             # allow deployments again (only once healthy)
