@@ -13,7 +13,8 @@ import re
 import subprocess
 
 PUBLIC_DIRS = ("cmd", "internal", "tests", "scripts", "tools", "deploy", "docs", "configs", "ops", "patches", ".github")
-PUBLIC_FILES = ("README.md", "AGENTS.md", "CLAUDE.md", ".coderabbit.yaml", "compose.yaml", "compose.beta.yaml",
+PUBLIC_FILES = ("README.md", "AGENTS.md", "CLAUDE.md", ".coderabbit.yaml", "THIRD_PARTY_NOTICES.md", "LICENSE",
+                "compose.yaml", "compose.beta.yaml",
                 "Dockerfile", ".dockerignore", ".gitignore", ".env.example", "go.mod", "go.sum")
 PATTERNS = {
     "private-key material": re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----"),

@@ -196,3 +196,8 @@ Research tools for analysing your own copies of the games are scripts under
 `tools/`; the OutRun client relay patch is in `patches/outrun2006/`. No game
 assets, extracted code, captures, credentials or deployment secrets are
 distributed.
+
+## License
+
+Original project code is licensed under **GPLv3**. The Go modules shipped in the
+image keep their [third-party notices](THIRD_PARTY_NOTICES.md).
