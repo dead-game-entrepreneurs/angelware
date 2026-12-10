@@ -177,6 +177,12 @@ func (c *link) handle(ctx context.Context, f frame.Frame) error {
 			return fmt.Errorf("ticket revoked before first task")
 		}
 		c.handler = c.app.Open(ctx, c)
+		// Checked again once registered: a deletion either revoked the ticket
+		// before this check or finds the connection in presence and closes it.
+		if _, ok := c.gw.Sessions.Redeem(c.ticket); !ok {
+			c.conn.Close()
+			return fmt.Errorf("ticket revoked while opening")
+		}
 		c.log.Debug("gateway session key proven")
 	}
 	r, err := bitbuf.NewReader(payload)

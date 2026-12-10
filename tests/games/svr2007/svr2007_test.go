@@ -475,3 +475,24 @@ func TestVerifyString(t *testing.T) {
 	require.EqualValues(t, bitbuf.Bool, f.Type, "verify string %v %v", f, err)
 	require.EqualValues(t, 1, f.Int, "verify string %v %v", f, err)
 }
+
+// A block placed after a request still decides it: answering a request
+// between blocked players makes no friendship.
+func TestAcceptingARequestFromABlockerMakesNoFriendship(t *testing.T) {
+	s, st := titletest.NewTCP(t, auth.Verify)
+	for _, n := range []string{"cat", "dan"} {
+		titletest.Dial(t, s).RoundTrip(titletest.Signup(n, n+"pw"))
+	}
+	catID, danID := dwcrypto.UserID([]byte("cat")), dwcrypto.UserID([]byte("dan"))
+	cat := titletest.LoginGateway(t, s, "cat", "catpw")
+	dan := titletest.LoginGateway(t, s, "dan", "danpw")
+	cat.Task(9, 1, 1, u8(0), u64(danID))
+	cat.Task(9, 2, 6, u8(0), u64(danID), u8(1))
+	dan.Task(9, 1, 2, u8(0), u64(catID))
+	friends, err := st.Friends(context.Background(), danID)
+	require.NoError(t, err)
+	require.Empty(t, friends, "accepting a blocker's request made a friendship")
+	requests, err := st.FriendRequestsTo(context.Background(), danID)
+	require.NoError(t, err)
+	require.Empty(t, requests, "the answered request is gone")
+}

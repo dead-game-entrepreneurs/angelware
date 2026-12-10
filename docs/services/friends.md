@@ -8,7 +8,7 @@ shared by every title, as accounts are.
 | --- | --- | --- |
 | 1 | propose(u8, u64 user[, blob, u32]) | request and notification 1; ignored between friends or towards a blocker; a repeat is not re-sent; a crossed request is an acceptance |
 | 13 | withdraw(u8, u64 user) | notification 4 |
-| 2, 3 | accept, reject(u8, u64 user) | friendship and notification 2, or notification 3 |
+| 2, 3 | accept, reject(u8, u64 user) | friendship and notification 2, or notification 3; between players where either blocked the other, the request is answered but makes no friendship |
 | 4 | remove(u8, u64 user) | friendship removed in both directions |
 | 19 | pending requests(u8) | u64 user, name |
 | 5 | friend list(u8) | u64 user, name, online (in any title) |
