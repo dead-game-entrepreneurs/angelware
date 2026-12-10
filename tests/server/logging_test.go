@@ -12,9 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/princebyyourlogic/angelware/internal/app"
 	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
 	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
+	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/princebyyourlogic/angelware/internal/title"
 	"github.com/princebyyourlogic/angelware/tests/support/titletest"
 )
 
@@ -107,4 +110,20 @@ func TestDebugLogsCarryConnectionFieldsAndNoMessageText(t *testing.T) {
 	assert.NotEmpty(t, accepted["user_id"])
 	require.NotNil(t, connected)
 	assert.Equal(t, "Writer", connected["user"])
+}
+
+// Startup lines list numbers, not JSON-encoded bytes.
+func TestTitleEnabledListsLobbyServicesAsNumbers(t *testing.T) {
+	var buf lockedBuffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	_, err := app.Build(app.Config{Games: []app.GameConfig{{Game: svr2007.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1"}}},
+		[]title.Definition{svr2007.Definition()}, storage.NewMemoryDB(), log)
+	require.NoError(t, err)
+	for _, l := range buf.lines(t) {
+		if l["msg"] == "title enabled" {
+			assert.Equal(t, []any{4.0, 5.0, 6.0, 8.0, 9.0, 10.0, 12.0}, l["lobby_services"])
+			return
+		}
+	}
+	require.Fail(t, "no title enabled line")
 }

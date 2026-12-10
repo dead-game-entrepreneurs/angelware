@@ -190,7 +190,7 @@ func (r *Relay) Run(ctx context.Context) error {
 		return err
 	}
 	defer conn.Close()
-	r.Log.Info("native relay listening", "address", conn.LocalAddr())
+	r.Log.Info("native relay listening", "address", conn.LocalAddr().String())
 	stopped := make(chan struct{})
 	defer close(stopped)
 	go func() {
