@@ -30,9 +30,10 @@ Events logged at `info`:
   shares with, extra UDP services, lobby services, TCP address and title ids);
   each listener (`tcp listening`, `stun listening`, `native relay listening`);
   shared discovery; the login-id backfill (`account login ids added`).
-- Connections: `connection opened` (`conn`, `ip`, `port`, `local_port`) and
-  `connection closed` (`reason`, `duration_ms`) for every TCP connection, auth
-  or gateway.
+- Connections: `connection opened` (`conn`, `ip`, `port`, `local_port`) once
+  the first frame identifies an auth or gateway client, and `connection closed`
+  (`reason`, `duration_ms`). A connection that never sends a usable frame (the
+  container healthcheck, scanners) logs one `debug` line instead.
 - Accounts: created, refused (`reason`), password changed, deleted (with the
   tickets revoked and connections closed); logins accepted (`login accepted`)
   or rejected (`reason`); guest logins; account changes refused (`reason`).

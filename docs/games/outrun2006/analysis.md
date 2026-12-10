@@ -131,7 +131,7 @@ made discovery report `.141`, matching native traffic. This is a development-hos
 not a change to the game's protocol or to PCSX2. It is not persisted across host reboots:
 
 ```sh
-sudo ip route replace local 192.168.2.250/32 dev br0 table local proto kernel scope host src 192.168.2.141
+sudo ip route replace local 192.0.2.250/32 dev br0 table local proto kernel scope host src 192.0.2.141
 ```
 
 With the laptop still hosting, the desktop restarted the game, logged in, tried Quick Game,
@@ -217,14 +217,14 @@ send and receive, reproduces the old failure and verifies the matching expanded 
 
 The revision 3 single-client retail check passed on stock Flatpak PCSX2 2.8.2: the loaded
 PNACH matched the generated instructions, all three socket contexts had 4096-byte capacity,
-and the desktop registered as `10.254.0.4` through its real `192.168.2.141:3658` endpoint.
+and the desktop registered as `10.254.0.4` through its real `192.0.2.141:3658` endpoint.
 While still in the online menu it received four ACKs, set `ready=1`, and reported zero native
 drops/read errors. The desktop then created a room directly, without a prior Quick Game
 search. The server acknowledged service 5/task 1, then task 2; both requests advertised
 `10.254.0.4:3658` as the local and public host address. The host retained relay readiness,
 with twelve ACKs and zero drops/read errors during the check. This verifies automatic
 pre-host registration, return traffic, and room creation. The laptop then registered as
-`10.254.0.5` from `192.168.2.46:3658`; its first Quick Game search returned the one room,
+`10.254.0.5` from `192.0.2.46:3658`; its first Quick Game search returned the one room,
 and the tester confirmed a successful join. The desktop had sent 99 and received 105
 native datagrams through the shim, with zero drops/read errors and 34 ACKs.
 

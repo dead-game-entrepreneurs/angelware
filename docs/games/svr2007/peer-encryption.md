@@ -156,7 +156,7 @@ of hard-coding them. It also requires the embedded room ID and room key to match
 the handshake's room before editing the data.
 
 The offline prototype changed both copies from local `192.0.2.100:3074` / public
-`192.168.2.141:47908` to local and public `192.168.2.141:20000`. Either match
+`192.0.2.141:47908` to local and public `192.0.2.141:20000`. Either match
 address-selection branch then targets that relay endpoint. Packet lengths,
 sequence fields, padding, the other local endpoints, and the NAT type were
 preserved. The rebuilt capture still authenticated and decrypted **402/402**
@@ -164,7 +164,7 @@ peer packets; only the intended join-accept plaintext changed.
 
 ```sh
 python3 tools/svr_relay_rewrite.py work/svr-rng-test.pcap \
-  --host 192.168.2.141:47908 --relay 192.168.2.141:20000
+  --host 192.0.2.141:47908 --relay 192.0.2.141:20000
 ```
 
 The initial separate match-protocol packets also use the original two peer UDP
@@ -217,15 +217,15 @@ ANGELWARE_TEST_SVR_PEER_FIXTURE=/absolute/path/to/fixture.json go test ./interna
 The local test server ran forced-relay mode with this hook enabled. Both clients
 signed in, hosted/joined a fresh room, and the user reported that the match
 started. The server logged key establishment in approximately 14 ms and a
-two-copy host address rewrite to `192.168.2.141:20000`.
+two-copy host address rewrite to `192.0.2.141:20000`.
 
 The first scheduled capture had expired before this later test, so a new
 20-second capture was taken during the match. It contains 11 exactly matched
 incoming/outgoing **non-DTLS match-protocol datagrams**, in both directions:
 
 ```text
-192.168.2.141:35665 -> relay :20001 -> :20000 -> 192.168.2.110:3074
-192.168.2.110:3074  -> relay :20000 -> :20001 -> 192.168.2.141:35665
+192.0.2.141:35665 -> relay :20001 -> :20000 -> 192.0.2.110:3074
+192.0.2.110:3074  -> relay :20000 -> :20001 -> 192.0.2.141:35665
 ```
 
 These were 10- and 14-byte match-protocol packets with identical forwarded
@@ -396,9 +396,9 @@ The live stock-client test on 2026-11-12 used three clients:
 
 | Member | Native UDP endpoint | Route to room host |
 | --- | --- | --- |
-| A, actual room host | `192.168.2.141:59386` | local host |
-| B, laptop guest | `192.168.2.110:3074` | relay |
-| C, third emulator guest | `192.168.2.141:50578` | relay |
+| A, actual room host | `192.0.2.141:59386` | local host |
+| B, laptop guest | `192.0.2.110:3074` | relay |
+| C, third emulator guest | `192.0.2.141:50578` | relay |
 
 Temporary firewall rules blocked only direct A/B and A/C UDP tuples before
 joining. Native introduction retries caused the existing adaptive code to
@@ -455,7 +455,7 @@ than forced-relay configuration or lobby traffic alone. The two-client block
 was then removed for a fresh direct comparison.
 
 For the direct comparison, both clients signed out and in. The host's new UDP
-endpoint was `192.168.2.141:34723`; B remained `192.168.2.110:3074`. The fresh
+endpoint was `192.0.2.141:34723`; B remained `192.0.2.110:3074`. The fresh
 room was created at 19:56:24.386494Z. Its introduction ended with one request
 and **zero relay offers**, and the captured lobby DTLS handshake completed
 directly. The GSS request at 19:56:50.706416Z received a direct ACK at
@@ -547,7 +547,7 @@ inspected interval contained 22 matched DATA/ACK cycles across both
 directions, with no game packets on relay ports.
 
 For room `93b310aaad21aab1`, a temporary firewall blocked only
-`192.168.2.141:42751 <-> 192.168.2.110:3075`. Its counters recorded eight
+`192.0.2.141:42751 <-> 192.0.2.110:3075`. Its counters recorded eight
 dropped direct packets. Native retries triggered one relay offer after
 1.806 seconds, the encrypted host addresses were rewritten, and the host's
 count report produced `path=relay-available` at 21:09:00.389804Z. Both
@@ -611,7 +611,7 @@ The menu-to-match transition was traced further in the retail overlays:
    to the DemonWare introducer or retry its `0x0a` introduction.
 
 The original `work/svr-rng-test.pcap` already contains this separate match
-handshake: `192.168.2.110:3074 -> 192.168.2.141:47908`, a nine-byte connection
+handshake: `192.0.2.110:3074 -> 192.0.2.141:47908`, a nine-byte connection
 request followed by a nine-byte ACK **28.6 ms** later. Subsequent DATA has **40
 matched sequence/generation ACKs across both directions**. Its evidence report
 is `work/svr-match-start-audit.json` (ignored). This establishes the observed
@@ -663,7 +663,7 @@ relay route offer or relay flow for this attempt.
 
 The earlier long capture had expired, so a fresh 30-second match capture was
 taken. It contains 14 native game DATA/ACK packets directly between
-`192.168.2.141:46215` and `192.168.2.110:3074`, including seven matched
+`192.0.2.141:46215` and `192.0.2.110:3074`, including seven matched
 sequence/generation ACKs across both directions. No captured packets use relay
 ports 20000..20199. Evidence: `work/svr-adaptive-match-check.pcap` and
 `work/svr-adaptive-match-check.report.json` (ignored by git).

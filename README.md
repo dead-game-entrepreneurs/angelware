@@ -443,7 +443,11 @@ scripts/go vet ./...
 scripts/go mod tidy -diff
 scripts/go test ./...                 # everything that needs no database
 scripts/test-postgres -race ./...     # disposable PostgreSQL: every test, with the race detector
+python3 tools/publication_audit.py --git
 ```
+
+A push to `main` deploys to production automatically once CI passes; see
+[automatic deployment](docs/deployment.md#automatic-deployment).
 
 Start with [AGENTS.md](AGENTS.md) (where code goes and the working rules), the
 [architecture](docs/architecture.md) and the [service pages](docs/services/README.md).
