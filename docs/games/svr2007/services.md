@@ -1,6 +1,6 @@
 # SvR 2007 lobby services: tasks, results, stats and ranked play
 
-Reference for implementing the lobby service gateway beyond what `internal/services` does today. Addresses
+Reference for implementing the lobby service gateway beyond what `internal/service` and its subpackages do today. Addresses
 are offsets into the decompressed `LBYM` overlay (see analysis.md, "Addresses").
 **Confirmed** = read from the decompiled code; **inferred** = reasoned from names, captures or DemonWare
 conventions and still worth checking against the game.

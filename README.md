@@ -89,7 +89,7 @@ If hardware rendering only shows half the picture, try PCSX2's Software renderer
       └── UDP 2273/2274 ───────▶ angelware: NAT detection and connecting players (CoD BRO)
                                      └── UDP 20000-20199: DemonWare relay endpoints
                                      │
-                                 PostgreSQL: accounts, profiles, stats
+                                 PostgreSQL: accounts and friends (shared), profiles, stats
 ```
 
 angelware does **not** include a DNS server. You run your own and add the records below.
@@ -258,8 +258,9 @@ an idle timeout. Use the PNACH relay when direct connections cannot get through 
 Use the US disc (`SLUS-216.86`) with PCSX2 Sockets and the DNS redirects above.
 No PNACH is required. Accounts, unfiltered table browsing, friends, invitations,
 score-based leaderboards and offline-stat uploads are supported. Restrictive
-search filters remain unsupported. Use a lowercase username when sharing an
-account with older games.
+search filters remain unsupported. Accounts made in the other games sign in
+here too, apart from rare older accounts whose name differs from an older one
+only in letter case (see [shared accounts](docs/architecture.md#shared-accounts)).
 
 To accept a game invite, open Friends and select the inviting friend. Reopen
 that friend's options if they were already selected when the invite arrived;
@@ -312,7 +313,8 @@ WWE, OutRun, Family Feud, WSOP 2008 and Stacked can share one IPv4 and UDP
 Give every entry the same `bind` and `public_ip`. Family Feud, WSOP and Stacked use
 `"stun": { "share_transport_with": "svr2007" }`; OutRun uses
 `"stun": { "share_with": "svr2007" }` and retains its native peer transport.
-Auth, rooms, friends and lobby handlers remain game-scoped. WWE's peer hook only
+Rooms, invitations and lobby handlers remain game-scoped; accounts and friends are
+shared by every game. WWE's peer hook only
 rewrites packets bound to WWE room keys.
 
 The shared SDK transport accepts both discovery formats and replies in the client's
@@ -330,8 +332,8 @@ SDK routing policies need separate addresses/listeners. Ambiguous binds fail sta
 TCP auth/lobby routes by title ID and ticket. CoD BRO uses UDP 2273/2274 on the same IP.
 Behind NAT, forward the selected ports to the configured server bind address.
 
-Games that use account names and passwords share those credentials. Rooms, profiles, friends, mailbox, statistics,
-and uploaded files remain separate. Existing gameplay records migrate into `svr2007`; existing
+Games that use account names and passwords share those credentials, along with friends, friend requests, blocks
+and friend notifications. Rooms, game invitations, profiles, statistics and uploaded files remain separate. Existing gameplay records migrate into `svr2007`; existing
 credentials become unified accounts. Numbered migrations run transactionally under
 a database lock. Take a database backup before upgrading an existing installation; older binaries
 cannot use the new schema.
@@ -419,33 +421,44 @@ For hosted beta testing, [continuous packet capture and incident bundles](docs/b
 provide private, rotated PCAPs, debug logs, and task/reply timing using
 `compose.beta.yaml`. The default capture window is up to 72 hours within 8 GiB.
 
-Players create their account from the game's online menu. The game never sends a plain password; it sends
+Players create their account from any game's online menu, and it works in every game (except, for an older
+account whose name differs from an older one only in letter case, in WSOP; see
+[shared accounts](docs/architecture.md#shared-accounts)): friends, friend
+requests and blocks follow the account everywhere, and friends see each other online whichever game they
+are in. Profiles, stats and leaderboards stay with each game. A new name must differ from existing ones by
+more than letter case.
+
+The game never sends a plain password; it sends
 a hash, which the protocol then uses as the login key. That hash is stored in the `password_tiger` column
 and works like a password for this game, so keep the database and its backups private. angelware stores
 no email addresses or real names.
 
 ## Development
 
-No local Go install is needed; the toolchain runs in Docker:
+No local Go install is needed; the toolchain runs in Docker. These match CI:
 
 ```sh
-scripts/go test ./...
+scripts/go fmt ./...
 scripts/go vet ./...
-scripts/test-postgres  # disposable database: migrations and isolation checks
+scripts/go mod tidy -diff
+scripts/go test ./...                 # everything that needs no database
+scripts/test-postgres -race ./...     # disposable PostgreSQL: every test, with the race detector
 ```
 
-PostgreSQL tests in `internal/storage` run when `ANGELWARE_TEST_DATABASE_URL` points at a database.
+Start with [AGENTS.md](AGENTS.md) (where code goes and the working rules), the
+[architecture](docs/architecture.md) and the [service pages](docs/services/README.md).
 
 | Path | Contents |
 | --- | --- |
-| `cmd/angelware` | Explicit game registration and process entry point |
+| `cmd/angelware` | Title registration and process entry point |
 | `internal/app` | Configuration, runtime composition and listeners |
-| `internal/game` | Game factory contracts |
-| `internal/protocol/dw` | Auth, gateway, tickets, bit buffers, framing and crypto |
-| `internal/services` | Shared room lifecycle, stats, social, mailbox and file services |
-| `internal/games` | Game-specific codecs, search policies, settings and peer behavior |
-| `internal/connectivity/stun` | Discovery, traversal and relay |
-| `internal/storage` | Game-scoped PostgreSQL and memory storage, numbered migrations |
+| `internal/server` | The shared auth/lobby TCP port |
+| `internal/service` | Gateway, sessions, runtimes and presence; one subpackage per shared service |
+| `internal/title`, `internal/game` | How a title is composed; its identity |
+| `internal/games/<key>` | Title codecs, search policies, settings and peer behavior |
+| `internal/protocol` | Framing, typed bit buffers and crypto |
+| `internal/storage` | PostgreSQL and memory storage, numbered migrations |
+| `tests/` | Public-API and wire-level suites; harnesses in `tests/support` |
 | `tools/` | Disc extraction helpers for reverse engineering. They need your own disc and are not used by the server |
 
 ### Game files

@@ -4,8 +4,11 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 // Quick Match search captured from the retail game: type 1, 50 results, any match
@@ -42,26 +45,22 @@ func quickMatch(t *testing.T) searchQuery {
 	r.U8()
 	r.U8()
 	fields, err := r.Fields()
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return parseQuery(fields[1:])
 }
 
 func TestCapturedQueryParses(t *testing.T) {
 	q := quickMatch(t)
-	if q.kind != 1 || q.maxResults != 50 || !q.filters || q.matchLow != 0 || q.matchHi != 85 ||
-		q.rank != 0 || q.rankLow != 0 || q.rankHigh != 10 || q.entLow != 0 || q.entHigh != 1 ||
-		q.casLow != 0 || q.casHigh != 1 || q.countryLow != -1<<31 || q.countryHigh != 1<<31-1 {
-		t.Fatalf("%+v", q)
-	}
+	ok := q.kind == 1 && q.maxResults == 50 && q.filters && q.matchLow == 0 && q.matchHi == 85 &&
+		q.rank == 0 && q.rankLow == 0 && q.rankHigh == 10 && q.entLow == 0 && q.entHigh == 1 &&
+		q.casLow == 0 && q.casHigh == 1 && q.countryLow == -1<<31 && q.countryHigh == 1<<31-1
+	require.True(t, ok, "%+v", q)
 }
 
 func TestSearchFilters(t *testing.T) {
 	q := quickMatch(t)
-	if ok, _ := q.matches(hostedSession(nil)); !ok {
-		t.Fatal("captured quick match should find the captured host session")
-	}
+	ok, _ := q.matches(hostedSession(nil))
+	require.True(t, ok, "captured quick match should find the captured host session")
 	for name, edit := range map[string]map[int]int32{
 		"unranked host":         {gRanked: 0},
 		"host above rank range": {gRankSelf: 11},
@@ -69,55 +68,47 @@ func TestSearchFilters(t *testing.T) {
 		"match type off range":  {gMatchType: 90},
 		"country refused":       {gCountryLow: 5, gCountryHigh: 5},
 	} {
-		if ok, _ := q.matches(hostedSession(edit)); ok {
-			t.Errorf("%s: matched", name)
-		}
+		ok, _ := q.matches(hostedSession(edit))
+		assert.False(t, ok, "%s: matched", name)
 	}
 	// A specific rule, and entrance "no".
 	q2 := q
 	q2.matchLow, q2.matchHi = 14, 14
-	if ok, _ := q2.matches(hostedSession(nil)); ok {
-		t.Error("rule 14 matched a match-type-0 session")
-	}
-	if ok, _ := q2.matches(hostedSession(map[int]int32{gMatchType: 14})); !ok {
-		t.Error("rule 14 missed a match-type-14 session")
-	}
+	ok, _ = q2.matches(hostedSession(nil))
+	assert.False(t, ok, "rule 14 matched a match-type-0 session")
+	ok, _ = q2.matches(hostedSession(map[int]int32{gMatchType: 14}))
+	assert.True(t, ok, "rule 14 missed a match-type-14 session")
 	q3 := q
 	q3.entLow, q3.entHigh = 0, 0
-	if ok, _ := q3.matches(hostedSession(nil)); ok {
-		t.Error("entrance=no matched a session with entrances")
-	}
+	ok, _ = q3.matches(hostedSession(nil))
+	assert.False(t, ok, "entrance=no matched a session with entrances")
 	// Unranked searches find unranked sessions only.
 	q4 := q
 	q4.kind = queryUnrankedOnly
-	if ok, _ := q4.matches(hostedSession(nil)); ok {
-		t.Error("unranked search found a ranked session")
-	}
-	if ok, _ := q4.matches(hostedSession(map[int]int32{gRanked: 0})); !ok {
-		t.Error("unranked search missed an unranked session")
-	}
+	ok, _ = q4.matches(hostedSession(nil))
+	assert.False(t, ok, "unranked search found a ranked session")
+	ok, _ = q4.matches(hostedSession(map[int]int32{gRanked: 0}))
+	assert.True(t, ok, "unranked search missed an unranked session")
 }
 
 func TestFullSessionsHidden(t *testing.T) {
 	q := quickMatch(t)
 	full := hostedSession(nil)
 	full[slotPublicUsed] = bitbuf.Int(bitbuf.I32, 2)
-	if ok, _ := q.matches(full); ok {
-		t.Error("full session listed")
-	}
+	ok, _ := q.matches(full)
+	assert.False(t, ok, "full session listed")
 	invite := hostedSession(nil)
 	invite[slotPublicMax] = bitbuf.Int(bitbuf.I32, 0)
-	if ok, _ := q.matches(invite); ok {
-		t.Error("invite-only session listed")
-	}
+	ok, _ = q.matches(invite)
+	assert.False(t, ok, "invite-only session listed")
 }
 
 func TestSearchOrdersByRankDistance(t *testing.T) {
-	var rooms []services.Candidate
+	var rooms []matchmaking.Candidate
 	for i, rank := range []int32{5, 1, 3} {
 		info := hostedSession(map[int]int32{gRankSelf: rank})
 		id := [8]byte{byte(i)}
-		rooms = append(rooms, services.Candidate{ID: id, Info: info, Order: uint64(i)})
+		rooms = append(rooms, matchmaking.Candidate{ID: id, Info: info, Order: uint64(i)})
 	}
 	q := quickMatch(t)
 	q.rank = 2
@@ -126,7 +117,5 @@ func TestSearchOrdersByRankDistance(t *testing.T) {
 	for _, info := range got {
 		ranks = append(ranks, info.Info[sessBase+gRankSelf].Int)
 	}
-	if len(ranks) != 3 || ranks[0] != 1 || ranks[1] != 3 || ranks[2] != 5 {
-		t.Fatalf("order %v", ranks)
-	}
+	require.Equal(t, []uint64{1, 3, 5}, ranks, "order %v", ranks)
 }

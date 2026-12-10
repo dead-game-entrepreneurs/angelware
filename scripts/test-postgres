@@ -1,7 +1,14 @@
 #!/bin/sh
-# Run storage integration tests against a disposable, unpublished database.
+# Run Go tests against a disposable, unpublished PostgreSQL database.
+# Usage: scripts/test-postgres [go test flags] [packages]   (default ./...)
+# The Debian Go image has cgo, so -race works here.
 set -eu
 cd "$(dirname "$0")/.."
+# Default to ./... unless a package is named (any argument not starting with -;
+# so write a flag value with = , e.g. -run=TestX).
+packages=no
+for arg in "$@"; do case $arg in -*) ;; *) packages=yes ;; esac; done
+[ "$packages" = yes ] || set -- "$@" ./...
 pg_name="angelware-storage-test-$$"
 trap 'docker rm -f "$pg_name" >/dev/null 2>&1 || true' EXIT HUP INT TERM
 docker run --rm -d --name "$pg_name" -e POSTGRES_PASSWORD=angelware-test postgres:18 >/dev/null
@@ -15,4 +22,4 @@ docker run --rm -i -u "$(id -u):$(id -g)" --network "container:$pg_name" \
  -v "$PWD":/src -w /src -v angelware-gocache:/cache \
  -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod -e GOFLAGS=-buildvcs=false \
  -e ANGELWARE_TEST_DATABASE_URL=postgres://postgres:angelware-test@127.0.0.1/postgres?sslmode=disable \
- golang:1.27.4-alpine go test -count=1 ./internal/storage
+ "${ANGELWARE_GO_IMAGE:-golang:1.27.4}" go test -count=1 "$@"

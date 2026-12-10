@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 // 0x20f598/0x20fa60: seven common fields (33-byte CommonAddr), 25 U32s,
@@ -62,17 +63,17 @@ var queryRoomFields = map[uint64][]int{
 // 0x210598 reads each game scalar with an I32 marker even though the host's
 // serializer writes U32. Convert response copies only; stored rooms and search
 // criteria retain the request layout. Create replies carry ID/key, not a room.
-func matchmakingReply(t services.Task, count uint32, fields []bitbuf.Field) []byte {
+func matchmakingReply(t service.Task, count uint32, fields []bitbuf.Field) []byte {
 	if t.ID != 4 && t.ID != 5 {
 		return signedListReply(t, count, fields)
 	}
 	if len(fields) != int(count)*36 {
-		return services.ErrorReply(t, 1)
+		return service.ErrorReply(t, 1)
 	}
 	out := append([]bitbuf.Field(nil), fields...)
 	for start := 0; start < len(out); start += 36 {
 		if ValidateSession(out[start:start+36]) != nil {
-			return services.ErrorReply(t, 1)
+			return service.ErrorReply(t, 1)
 		}
 		for i := start + 7; i < start+32; i++ {
 			out[i].Type = bitbuf.I32
@@ -81,7 +82,7 @@ func matchmakingReply(t services.Task, count uint32, fields []bitbuf.Field) []by
 	return signedListReply(t, count, out)
 }
 
-func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candidate {
+func Search(query []bitbuf.Field, rooms []matchmaking.Candidate) []matchmaking.Candidate {
 	if len(query) < 2 || query[0].Type != bitbuf.I32 || query[1].Type != bitbuf.I32 || int32(query[1].Int) <= 0 {
 		return nil
 	}
@@ -102,7 +103,7 @@ func Search(query []bitbuf.Field, rooms []services.Candidate) []services.Candida
 			}
 		}
 	}
-	var out []services.Candidate
+	var out []matchmaking.Candidate
 	for _, room := range rooms {
 		if ValidateSession(room.Info) != nil || room.Info[3].Int == 0 {
 			continue

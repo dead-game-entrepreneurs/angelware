@@ -1,24 +1,18 @@
-// Package game defines composition contracts. Shared protocol and services never
-// import a concrete game. The executable explicitly registers the games it ships.
+// Package game holds a title's identity and value helpers shared by titles.
+// Shared protocol and service packages never import a concrete title.
 package game
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
-	"net/netip"
 
-	"github.com/princebyyourlogic/angelware/internal/connectivity/stun"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/auth"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/gateway"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/session"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/princebyyourlogic/angelware/internal/service/stun"
 )
 
-type Definition struct {
+// Info is a title's identity and default listeners.
+type Info struct {
 	Key                        string
 	TitleIDs                   []uint32
 	TCPPort, STUNPort, AltPort int
@@ -28,30 +22,9 @@ type Definition struct {
 	// format overlaps an SDK member, its common real-address discovery policy.
 	DiscoveryVersion uint16
 	DiscoveryOnly    bool
-	New              func(Options) (Runtime, error)
-}
-type Options struct {
-	Bind         netip.Addr
-	PublicIP     netip.Addr
-	Store        store.Store
-	Sessions     *session.Registry
-	AuthMode     auth.Mode
-	Log          *slog.Logger
-	Connectivity *stun.Server
-	Settings     json.RawMessage
 }
 
-// PacketService is an optional game-specific UDP transport.
-type PacketService interface {
-	UDPAddress() netip.AddrPort
-	Run(context.Context) error
-}
-type Runtime struct {
-	Services []PacketService
-	Auth     *auth.Service
-	Lobby    gateway.Application
-}
-
+// DecodeSettings reads a title's options object, rejecting unknown fields.
 func DecodeSettings(raw json.RawMessage, out any) error {
 	if len(raw) == 0 {
 		return nil

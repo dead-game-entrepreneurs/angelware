@@ -1,4 +1,4 @@
-package store
+package storage
 
 import (
 	"context"
@@ -24,7 +24,7 @@ func OpenPostgres(ctx context.Context, url string) (*PostgresDB, error) {
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("store: connect: %w", err)
+		return nil, fmt.Errorf("storage: connect: %w", err)
 	}
 	if err := migrate(ctx, pool); err != nil {
 		pool.Close()
@@ -40,25 +40,90 @@ func (p *PostgresDB) ForGame(key string) Store {
 }
 func (p *PostgresDB) Close() { p.pool.Close() }
 
+// BackfillLogins visits accounts oldest first, so where two names derive the
+// same id the older account keeps it; an account's own id always stays its own.
+func (p *PostgresDB) BackfillLogins(ctx context.Context, rule LoginRule) (int, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7142423074)`); err != nil {
+		return 0, err
+	}
+	rows, err := tx.Query(ctx, `SELECT user_id, name FROM accounts WHERE logins_version = 0 ORDER BY created_at, user_id`)
+	if err != nil {
+		return 0, err
+	}
+	type pending struct {
+		user int64
+		name string
+	}
+	var accounts []pending
+	for rows.Next() {
+		var a pending
+		if err := rows.Scan(&a.user, &a.name); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		accounts = append(accounts, a)
+	}
+	rows.Close()
+	if err = rows.Err(); err != nil {
+		return 0, err
+	}
+	added := 0
+	for _, a := range accounts {
+		for _, id := range rule(a.name) {
+			tag, err := tx.Exec(ctx, `INSERT INTO account_logins (login_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, int64(id), a.user)
+			if err != nil {
+				return 0, err
+			}
+			added += int(tag.RowsAffected())
+		}
+		if _, err := tx.Exec(ctx, `UPDATE accounts SET logins_version = 1 WHERE user_id = $1`, a.user); err != nil {
+			return 0, err
+		}
+	}
+	return added, tx.Commit(ctx)
+}
+
 func (p *Postgres) CreateAccount(ctx context.Context, a Account) error {
-	_, err := p.pool.Exec(ctx,
-		`INSERT INTO accounts (user_id, name, password_tiger) VALUES ($1, $2, $3)`,
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx,
+		`INSERT INTO accounts (user_id, name, password_tiger, logins_version) VALUES ($1, $2, $3, 1)`,
 		int64(a.UserID), a.Name, a.PasswordTiger)
+	for _, id := range append([]uint64{a.UserID}, a.Logins...) {
+		if err != nil {
+			break
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO account_logins (login_id, user_id) VALUES ($1, $2)`, int64(id), int64(a.UserID))
+	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
 		return ErrExists
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (p *Postgres) Account(ctx context.Context, id uint64) (Account, error) {
 	a := Account{UserID: id}
-	err := p.pool.QueryRow(ctx,
-		`SELECT name, password_tiger FROM accounts WHERE user_id = $1`,
-		int64(id)).Scan(&a.Name, &a.PasswordTiger)
+	var user int64
+	err := p.pool.QueryRow(ctx, `
+		SELECT a.user_id, a.name, a.password_tiger FROM account_logins l
+		JOIN accounts a ON a.user_id = l.user_id WHERE l.login_id = $1`,
+		int64(id)).Scan(&user, &a.Name, &a.PasswordTiger)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, ErrNotFound
 	}
+	a.UserID = uint64(user)
 	return a, err
 }
 
@@ -80,6 +145,7 @@ func (p *Postgres) DeleteAccount(ctx context.Context, id uint64) error {
 	}
 	defer tx.Rollback(ctx)
 	for _, q := range []string{
+		`DELETE FROM account_logins WHERE user_id = $1`,
 		`DELETE FROM accounts WHERE user_id = $1`,
 		`DELETE FROM profiles WHERE user_id = $1`,
 		`DELETE FROM stats WHERE user_id = $1`,

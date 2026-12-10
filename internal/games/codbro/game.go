@@ -2,16 +2,18 @@
 package codbro
 
 import (
-	"github.com/princebyyourlogic/angelware/internal/connectivity/stun"
 	"github.com/princebyyourlogic/angelware/internal/game"
+	"github.com/princebyyourlogic/angelware/internal/service/stun"
+	"github.com/princebyyourlogic/angelware/internal/title"
 )
 
-func Definition() game.Definition {
-	return game.Definition{Key: "codbro", STUNPort: 2273, AltPort: 2274, Mode: stun.Relay, DiscoveryVersion: 1, New: New}
+func Definition() title.Definition {
+	return title.Definition{Info: game.Info{Key: "codbro", STUNPort: 2273, AltPort: 2274, Mode: stun.Relay, DiscoveryVersion: 1}, Build: Build}
 }
-func New(o game.Options) (game.Runtime, error) {
-	if err := game.DecodeSettings(o.Settings, &struct{}{}); err != nil {
-		return game.Runtime{}, err
+
+func Build(env title.Env) (title.Runtime, error) {
+	if err := game.DecodeSettings(env.Settings, &struct{}{}); err != nil {
+		return title.Runtime{}, err
 	}
-	return game.Runtime{}, nil
+	return title.Runtime{}, nil
 }

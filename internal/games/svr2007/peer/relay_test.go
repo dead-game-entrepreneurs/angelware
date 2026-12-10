@@ -17,8 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/crypto"
+	"github.com/stretchr/testify/require"
+
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
 )
 
 func unhex(s string) []byte {
@@ -36,9 +38,8 @@ func TestRetailYarrowVector(t *testing.T) {
 		h[160-i] = byte(i)
 	}
 	want := unhex("0599c52550016f1c2bcd810460ff6822a6e7b7c966e315f99415cf40")
-	if got := privateAt(h, 32); !bytes.Equal(got, want) {
-		t.Fatalf("Yarrow scalar %x, want %x", got, want)
-	}
+	got := privateAt(h, 32)
+	require.Equal(t, want, got, "Yarrow scalar %x, want %x", got, want)
 }
 
 func TestGeneratorStateRecovery(t *testing.T) {
@@ -49,26 +50,14 @@ func TestGeneratorStateRecovery(t *testing.T) {
 		word |= uint32(byte(s)) << (8 * i)
 		s = next(s)
 	}
-	found := false
-	for _, candidate := range States(word) {
-		if candidate == first {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("public bytes did not recover their known state")
-	}
+	require.Contains(t, States(word), first, "public bytes did not recover their known state")
 	h := history(first, 160)
 	state := first
 	const inverse = 1407677000
 	for i, got := range h {
-		if got != byte(state) {
-			t.Fatalf("rewind byte %d", i)
-		}
+		require.Equal(t, byte(state), got, "rewind byte %d", i)
 		previous := uint32(uint64(state) * inverse % modulus)
-		if next(previous) != state {
-			t.Fatal("rewind does not invert forward generator")
-		}
+		require.Equal(t, state, next(previous), "rewind does not invert forward generator")
 		state = previous
 	}
 }
@@ -78,12 +67,9 @@ func TestMalformedSessionPackets(t *testing.T) {
 	for n := range 120 {
 		data := bytes.Repeat([]byte{0xff}, n)
 		before := bytes.Clone(data)
-		if got, count := rewritePacket(data, [8]byte{}, make([]byte, 16), address); count != 0 {
-			t.Fatalf("malformed packet of length %d was changed: %x", n, got)
-		}
-		if !bytes.Equal(before, data) {
-			t.Fatal("parser changed input")
-		}
+		got, count := rewritePacket(data, [8]byte{}, make([]byte, 16), address)
+		require.Zero(t, count, "malformed packet of length %d was changed: %x", n, got)
+		require.Equal(t, before, data, "parser changed input")
 	}
 }
 
@@ -133,9 +119,8 @@ func TestSyntheticRelayRewrite(t *testing.T) {
 					Size  int
 					X, Y  *big.Int
 				}{asn1.BitString{Bytes: []byte{0}, BitLength: 1}, 28, p.x, p.y})
-				if err != nil || len(blob) > 100 {
-					t.Fatalf("encode public key: %v", err)
-				}
+				require.NoError(t, err, "encode public key: %v", err)
+				require.LessOrEqual(t, len(blob), 100, "encode public key: %v", err)
 				packet := make([]byte, n)
 				packet[0], packet[1] = kind, 2
 				copy(packet[n-100:], blob)
@@ -146,9 +131,7 @@ func TestSyntheticRelayRewrite(t *testing.T) {
 			}
 			e.Rewrite(2, 1, guest, guestVirtual, host, virtual, handshake(3, remote, 169), now)
 			e.Rewrite(1, 2, host, virtual, guest, guestVirtual, handshake(4, private, 106), now)
-			if !bytes.Equal(e.pairs[pair{1, 2}].key, traffic) {
-				t.Fatal("handshake did not recover the expected traffic key")
-			}
+			require.Equal(t, traffic, e.pairs[pair{1, 2}].key, "handshake did not recover the expected traffic key")
 			join := func(endpoint netip.AddrPort) []byte {
 				addr := make([]byte, 25)
 				ip := endpoint.Addr().As4()
@@ -169,9 +152,7 @@ func TestSyntheticRelayRewrite(t *testing.T) {
 				padded := make([]byte, (len(plain)+7)&^7)
 				copy(padded, plain)
 				ciphertext, err := dwcrypto.Encrypt(traffic, dwcrypto.SeedIV(1), padded)
-				if err != nil {
-					t.Fatal(err)
-				}
+				require.NoError(t, err)
 				packet := make([]byte, 16+len(ciphertext))
 				packet[0], packet[1], packet[4] = 6, 2, 1
 				binary.LittleEndian.PutUint16(packet[14:], uint16(len(plain)))
@@ -190,21 +171,16 @@ func TestSyntheticRelayRewrite(t *testing.T) {
 			foreign.recordSeed(host.Addr(), seed, now)
 			foreign.Rewrite(2, 1, guest, guestVirtual, host, virtual, handshake(3, remote, 169), now)
 			foreign.Rewrite(1, 2, host, virtual, guest, guestVirtual, handshake(4, private, 106), now)
-			if got := foreign.Rewrite(1, 2, host, virtual, guest, guestVirtual, packet, now); !bytes.Equal(got, packet) {
-				t.Fatal("packet outside the game's room scope was rewritten")
-			}
+			got := foreign.Rewrite(1, 2, host, virtual, guest, guestVirtual, packet, now)
+			require.Equal(t, packet, got, "packet outside the game's room scope was rewritten")
 			before := bytes.Clone(packet)
-			got := e.Rewrite(1, 2, host, virtual, guest, guestVirtual, packet, now)
-			if !bytes.Equal(got, want) || bytes.Equal(got, packet) {
-				t.Fatal("authenticated join-accept did not select the relay in both host records")
-			}
-			if !bytes.Equal(packet, before) {
-				t.Fatal("input packet mutated")
-			}
+			got = e.Rewrite(1, 2, host, virtual, guest, guestVirtual, packet, now)
+			require.Equal(t, want, got, "authenticated join-accept did not select the relay in both host records")
+			require.NotEqual(t, packet, got, "authenticated join-accept did not select the relay in both host records")
+			require.Equal(t, before, packet, "input packet mutated")
 			packet[16] ^= 1
-			if got := e.Rewrite(1, 2, host, virtual, guest, guestVirtual, packet, now); !bytes.Equal(got, packet) {
-				t.Fatal("unauthenticated packet rewritten")
-			}
+			got = e.Rewrite(1, 2, host, virtual, guest, guestVirtual, packet, now)
+			require.Equal(t, packet, got, "unauthenticated packet rewritten")
 		})
 	}
 }
@@ -225,12 +201,8 @@ func capturedRelayRewrite(t *testing.T, sharedIP bool) {
 		Packets    []struct{ From, To, Data string } `json:"packets"`
 	}
 	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(raw, &fixture); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal(raw, &fixture))
 	id, key := [8]byte(unhex(fixture.RoomID)), unhex(fixture.RoomKey)
 	traffic := unhex(fixture.TrafficKey)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -264,57 +236,41 @@ func capturedRelayRewrite(t *testing.T, sharedIP bool) {
 		packet := unhex(frame.Data)
 		original := bytes.Clone(packet)
 		out := e.Rewrite(sender, destination, from, virtual[sender], to, virtual[destination], packet, now)
-		if !bytes.Equal(original, packet) {
-			t.Fatal("rewriter mutated shared receive buffer")
-		}
+		require.Equal(t, original, packet, "rewriter mutated shared receive buffer")
 		if bytes.Equal(out, packet) {
 			continue
 		}
 		changed++
-		if len(out) != len(packet) {
-			t.Fatal("packet length changed")
-		}
+		require.Len(t, out, len(packet), "packet length changed")
 		mac := hmac.New(sha1.New, traffic)
 		mac.Write(out[:6])
 		mac.Write(out[16:])
-		if !hmac.Equal(mac.Sum(nil)[:8], out[6:14]) {
-			t.Fatal("rewritten HMAC rejected")
-		}
+		require.True(t, hmac.Equal(mac.Sum(nil)[:8], out[6:14]), "rewritten HMAC rejected")
 		n := int(binary.LittleEndian.Uint16(out[14:]))
 		padded := (n + 7) &^ 7
 		seq := uint32(binary.LittleEndian.Uint16(out[4:]))
 		plain, err := dwcrypto.Decrypt(traffic, dwcrypto.SeedIV(seq), out[16:16+padded])
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		// The independent capture decoder located two host blobs in DATA 0x4f.
 		for _, bit := range []int{145, 1177} {
 			probe := bits{data: plain[12:n], pos: bit, ok: true}
 			address := probe.raw(25)
 			want := []byte{203, 0, 113, 1, 0x20, 0x4e}
-			if !probe.ok || !bytes.Equal(address[:6], want) || !bytes.Equal(address[18:24], want) {
-				t.Fatalf("host address at bit %d did not select relay", bit)
-			}
+			require.True(t, probe.ok, "host address at bit %d did not select relay", bit)
+			require.Equal(t, want, address[:6], "host address at bit %d did not select relay", bit)
+			require.Equal(t, want, address[18:24], "host address at bit %d did not select relay", bit)
 		}
 		bad := bytes.Clone(packet)
 		bad[16] ^= 1
-		if got := e.Rewrite(sender, destination, from, virtual[sender], to, virtual[destination], bad, now); !bytes.Equal(got, bad) {
-			t.Fatal("tampered packet was rewritten")
-		}
+		got := e.Rewrite(sender, destination, from, virtual[sender], to, virtual[destination], bad, now)
+		require.Equal(t, bad, got, "tampered packet was rewritten")
 	}
-	if changed != 1 {
-		t.Fatalf("rewrote %d captured packets, want 1", changed)
-	}
-	if !bytes.Equal(e.pairs[pair{1, 2}].key, traffic) {
-		t.Fatal("server derived wrong traffic key")
-	}
+	require.Equal(t, 1, changed, "rewrote %d captured packets, want 1", changed)
+	require.Equal(t, traffic, e.pairs[pair{1, 2}].key, "server derived wrong traffic key")
 	// Ordinary match datagrams must stay opaque and keep the association alive.
 	game := []byte{1, 0x31, 0, 0x0a, 0, 2}
 	later := now.Add(2 * time.Minute)
-	if got := e.Rewrite(1, 2, netip.AddrPort{}, virtual[1], netip.AddrPort{}, virtual[2], game, later); !bytes.Equal(got, game) {
-		t.Fatal("ordinary match traffic changed")
-	}
-	if e.pairs[pair{1, 2}].lastSeen != later {
-		t.Fatal("match traffic did not refresh pair")
-	}
+	got := e.Rewrite(1, 2, netip.AddrPort{}, virtual[1], netip.AddrPort{}, virtual[2], game, later)
+	require.Equal(t, game, got, "ordinary match traffic changed")
+	require.Equal(t, later, e.pairs[pair{1, 2}].lastSeen, "match traffic did not refresh pair")
 }

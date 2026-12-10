@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service"
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
 
@@ -32,11 +32,11 @@ const (
 	publicDataSize = 48
 )
 
-func Profiles(ctx context.Context, c *services.Conn, t services.Task) []byte {
+func Profiles(ctx context.Context, c *service.Conn, t service.Task) []byte {
 	fields, err := t.Args.Fields()
 	if err != nil || len(fields) < 1 {
 		c.Log().Warn("profile task did not parse", "task", t.ID, "err", err)
-		return services.Reply(t, nil)
+		return service.Reply(t, nil)
 	}
 	args := fields[1:]
 	user := c.UserID()
@@ -50,32 +50,32 @@ func Profiles(ctx context.Context, c *services.Conn, t services.Task) []byte {
 				c.Log().Error("save public profile", "err", err)
 			}
 		}
-		return services.Reply(t, nil)
+		return service.Reply(t, nil)
 	case profReadPublic:
 		if len(args) < 1 {
-			return services.Reply(t, nil)
+			return service.Reply(t, nil)
 		}
 		target := args[0].Int
 		p, err := publicProfile(ctx, st, target)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			c.Log().Error("load public profile", "err", err)
 		}
 		if p.Data == nil {
 			p.Data = make([]byte, publicDataSize)
 		}
-		return services.Reply(t, []bitbuf.Field{bitbuf.Int(bitbuf.U64, target),
+		return service.Reply(t, []bitbuf.Field{bitbuf.Int(bitbuf.U64, target),
 			bitbuf.Int(bitbuf.I32, uint64(uint32(p.A))), bitbuf.Int(bitbuf.I32, uint64(uint32(p.B))),
 			bitbuf.Bytes(bitbuf.Blob, p.Data)})
 	case profReadPrivate:
 		p, err := privateProfile(ctx, st, user)
-		if err != nil && !errors.Is(err, store.ErrNotFound) {
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
 			c.Log().Error("load private profile", "err", err)
 		}
 		out := []bitbuf.Field{bitbuf.Int(bitbuf.U64, user)}
 		for _, v := range p {
 			out = append(out, bitbuf.Int(bitbuf.I32, uint64(uint32(v))))
 		}
-		return services.Reply(t, out)
+		return service.Reply(t, out)
 	case profSetPrivate:
 		var p PrivateProfile
 		n := 0
@@ -91,12 +91,12 @@ func Profiles(ctx context.Context, c *services.Conn, t services.Task) []byte {
 			}
 			c.Log().Info("private profile saved", "values", p)
 		}
-		return services.Reply(t, nil)
+		return service.Reply(t, nil)
 	case profDelete:
 		if err := st.DeleteProfile(ctx, user); err != nil {
 			c.Log().Error("delete profile", "err", err)
 		}
-		return services.Reply(t, nil)
+		return service.Reply(t, nil)
 	case profExists:
 		exists := false
 		if len(args) > 0 {
@@ -107,10 +107,10 @@ func Profiles(ctx context.Context, c *services.Conn, t services.Task) []byte {
 		if exists {
 			b = 1
 		}
-		return services.Reply(t, []bitbuf.Field{bitbuf.Int(bitbuf.Bool, b)})
+		return service.Reply(t, []bitbuf.Field{bitbuf.Int(bitbuf.Bool, b)})
 	}
 	c.Log().Info("profile task not implemented", "task", t.ID)
-	return services.Reply(t, nil)
+	return service.Reply(t, nil)
 }
 
 type PublicProfile struct {
@@ -119,14 +119,14 @@ type PublicProfile struct {
 }
 type PrivateProfile [4]int32
 
-func setProfile(ctx context.Context, st store.Store, user uint64, kind string, value any) error {
+func setProfile(ctx context.Context, st storage.Store, user uint64, kind string, value any) error {
 	payload, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	return st.SetProfile(ctx, user, kind, store.Profile{Version: 1, Payload: payload})
+	return st.SetProfile(ctx, user, kind, storage.Profile{Version: 1, Payload: payload})
 }
-func readProfile(ctx context.Context, st store.Store, user uint64, kind string, value any) error {
+func readProfile(ctx context.Context, st storage.Store, user uint64, kind string, value any) error {
 	r, err := st.Profile(ctx, user, kind)
 	if err != nil {
 		return err
@@ -136,12 +136,12 @@ func readProfile(ctx context.Context, st store.Store, user uint64, kind string, 
 	}
 	return json.Unmarshal(r.Payload, value)
 }
-func publicProfile(ctx context.Context, st store.Store, user uint64) (PublicProfile, error) {
+func publicProfile(ctx context.Context, st storage.Store, user uint64) (PublicProfile, error) {
 	var p PublicProfile
 	err := readProfile(ctx, st, user, "public", &p)
 	return p, err
 }
-func privateProfile(ctx context.Context, st store.Store, user uint64) (PrivateProfile, error) {
+func privateProfile(ctx context.Context, st storage.Store, user uint64) (PrivateProfile, error) {
 	var p PrivateProfile
 	err := readProfile(ctx, st, user, "private", &p)
 	return p, err

@@ -350,7 +350,7 @@ terminal failure packet to the server.
 Repeated `0x0a` requests therefore tell the server that the client was still
 waiting for traversal resolution when it sent them. This is stronger than
 assuming failure from server-side silence, though delayed or duplicate UDP
-requests are still possible. `internal/connectivity/stun/adaptive.go` already uses this
+requests are still possible. `internal/service/stun/adaptive.go` already uses this
 signal: a repeated identical introduction after `DirectWindow`, with both relay
 mappings proved, permits a relay resolution using the client's original signed
 bytes. That provides stock-compatible fallback without a positive direct-path
@@ -492,8 +492,8 @@ separate evidence.
 `ANGELWARE_SVR_OBSERVER=on` enables a server observer of the stock host's
 existing authenticated matchmaking updates. It adds no native member, alters
 no slots, opens no extra UDP ports, and requires adaptive mode with relay
-address rewriting enabled. Its implementation is in `internal/services/observer.go`
-and `internal/connectivity/stun/observer.go`.
+address rewriting enabled. Its implementation is in `internal/service/matchmaking/observer.go`
+and `internal/service/stun/observer.go`.
 
 The native source of the count is explicit: `LBYM 0x13538` reads
 `bdSession::getNumPeers` (`0x43688`); `0x1b220` wraps that getter. The update

@@ -11,31 +11,30 @@ import (
 	"sync"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/connectivity/stun"
-	"github.com/princebyyourlogic/angelware/internal/game"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/auth"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/gateway"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/server"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/session"
+	"github.com/princebyyourlogic/angelware/internal/server"
+	"github.com/princebyyourlogic/angelware/internal/service"
+	"github.com/princebyyourlogic/angelware/internal/service/auth"
+	"github.com/princebyyourlogic/angelware/internal/service/stun"
 	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/princebyyourlogic/angelware/internal/title"
 )
 
 type App struct {
 	TCP      map[string]*server.TCP
 	UDP      []*stun.Server
-	Services []game.PacketService
+	Services []title.PacketService
 }
 
-func Build(c Config, definitions []game.Definition, db store.Database, log *slog.Logger) (*App, error) {
-	registry := map[string]game.Definition{}
+func Build(c Config, definitions []title.Definition, db storage.Database, log *slog.Logger) (*App, error) {
+	registry := map[string]title.Definition{}
 	for _, d := range definitions {
-		if d.Key == "" || d.New == nil {
+		if d.Info.Key == "" || d.Build == nil {
 			return nil, fmt.Errorf("invalid game definition")
 		}
-		if _, ok := registry[d.Key]; ok {
-			return nil, fmt.Errorf("duplicate game definition %s", d.Key)
+		if _, ok := registry[d.Info.Key]; ok {
+			return nil, fmt.Errorf("duplicate game definition %s", d.Info.Key)
 		}
-		registry[d.Key] = d
+		registry[d.Info.Key] = d
 	}
 	if c.AuthMode == "" {
 		c.AuthMode = auth.Verify
@@ -47,7 +46,8 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 		return nil, fmt.Errorf("no games enabled")
 	}
 	app := &App{TCP: map[string]*server.TCP{}}
-	sessions := session.NewRegistry()
+	sessions := service.NewSessions()
+	presence := service.NewPresence()
 	enabled := map[string]bool{}
 	type socket struct {
 		bind netip.Addr
@@ -65,7 +65,7 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 	var shared []sharedDiscovery
 	type configuredGame struct {
 		spec         GameConfig
-		definition   game.Definition
+		definition   title.Definition
 		bind, public netip.Addr
 		connectivity *stun.Server
 	}
@@ -75,52 +75,52 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 		if !ok {
 			return nil, fmt.Errorf("unknown game %q", spec.Game)
 		}
-		if enabled[d.Key] {
-			return nil, fmt.Errorf("duplicate enabled game %q", d.Key)
+		if enabled[d.Info.Key] {
+			return nil, fmt.Errorf("duplicate enabled game %q", d.Info.Key)
 		}
-		enabled[d.Key] = true
+		enabled[d.Info.Key] = true
 		if spec.Bind == "" {
 			spec.Bind = "0.0.0.0"
 		}
 		bind, err := netip.ParseAddr(spec.Bind)
 		if err != nil || !bind.Is4() {
-			return nil, fmt.Errorf("%s: bind must be IPv4", d.Key)
+			return nil, fmt.Errorf("%s: bind must be IPv4", d.Info.Key)
 		}
 		public, err := netip.ParseAddr(spec.PublicIP)
 		if err != nil || !public.Is4() || public.IsUnspecified() {
-			return nil, fmt.Errorf("%s: public_ip must be reachable IPv4", d.Key)
+			return nil, fmt.Errorf("%s: public_ip must be reachable IPv4", d.Info.Key)
 		}
-		glog := log.With("game", d.Key)
+		glog := log.With("game", d.Info.Key)
 		var connectivity *stun.Server
 		if spec.STUN.ShareTransportWith != "" {
-			if d.DiscoveryOnly || d.DiscoveryVersion < 1 || d.DiscoveryVersion > 2 || d.STUNPort == 0 {
-				return nil, fmt.Errorf("%s cannot share the SDK transport", d.Key)
+			if d.Info.DiscoveryOnly || d.Info.DiscoveryVersion < 1 || d.Info.DiscoveryVersion > 2 || d.Info.STUNPort == 0 {
+				return nil, fmt.Errorf("%s cannot share the SDK transport", d.Info.Key)
 			}
 			sc := spec.STUN
 			sc.ShareTransportWith = ""
 			if sc != (Connectivity{}) {
-				return nil, fmt.Errorf("%s: share_transport_with cannot override listener settings or share_with", d.Key)
+				return nil, fmt.Errorf("%s: share_transport_with cannot override listener settings or share_with", d.Info.Key)
 			}
 		} else if spec.STUN.ShareWith != "" {
-			if !d.DiscoveryOnly || d.DiscoveryVersion == 0 || d.STUNPort == 0 {
-				return nil, fmt.Errorf("%s cannot share discovery: native peer transport and an SDK wire version are required", d.Key)
+			if !d.Info.DiscoveryOnly || d.Info.DiscoveryVersion == 0 || d.Info.STUNPort == 0 {
+				return nil, fmt.Errorf("%s cannot share discovery: native peer transport and an SDK wire version are required", d.Info.Key)
 			}
 			sc := spec.STUN
 			sc.ShareWith = ""
 			if sc != (Connectivity{}) {
-				return nil, fmt.Errorf("%s: share_with cannot override discovery listener settings", d.Key)
+				return nil, fmt.Errorf("%s: share_with cannot override discovery listener settings", d.Info.Key)
 			}
-			shared = append(shared, sharedDiscovery{d.Key, spec.STUN.ShareWith, bind, public, d.DiscoveryVersion, glog.With("svc", "stun")})
-		} else if d.STUNPort != 0 {
+			shared = append(shared, sharedDiscovery{d.Info.Key, spec.STUN.ShareWith, bind, public, d.Info.DiscoveryVersion, glog.With("svc", "stun")})
+		} else if d.Info.STUNPort != 0 {
 			sc := spec.STUN
 			if sc.Port == 0 {
-				sc.Port = d.STUNPort
+				sc.Port = d.Info.STUNPort
 			}
 			if sc.AltPort == 0 {
-				sc.AltPort = d.AltPort
+				sc.AltPort = d.Info.AltPort
 			}
 			if sc.Mode == "" {
-				sc.Mode = d.Mode
+				sc.Mode = d.Info.Mode
 			}
 			if sc.RelayPorts == "" {
 				sc.RelayPorts = "20000-20199"
@@ -137,20 +137,20 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 			}
 			cfg := stun.Config{PublicIP: public, Port: sc.Port, AltPort: sc.AltPort, Mode: sc.Mode, RelayLo: lo, RelayHi: hi, RelayMaxClients: sc.MaxClients, DirectWindow: time.Duration(sc.DirectWindow * float64(time.Second))}
 			if err = cfg.Validate(); err != nil {
-				return nil, fmt.Errorf("%s: %w", d.Key, err)
+				return nil, fmt.Errorf("%s: %w", d.Info.Key, err)
 			}
 			for _, port := range []int{sc.Port, sc.AltPort} {
 				for _, used := range udp {
 					if port == used.port && (used.bind == bind || used.bind.IsUnspecified() || bind.IsUnspecified()) {
-						return nil, fmt.Errorf("UDP %s:%d conflicts between %s and %s; use separate bind IPs for games with overlapping ports", spec.Bind, port, used.game, d.Key)
+						return nil, fmt.Errorf("UDP %s:%d conflicts between %s and %s; use separate bind IPs for games with overlapping ports", spec.Bind, port, used.game, d.Info.Key)
 					}
 				}
-				udp = append(udp, socket{bind, port, d.Key})
+				udp = append(udp, socket{bind, port, d.Info.Key})
 			}
-			connectivity = &stun.Server{Config: cfg, Bind: spec.Bind, Log: glog.With("svc", "stun"), DiscoveryVersion: d.DiscoveryVersion, Games: []string{d.Key}}
-			owners[d.Key] = connectivity
+			connectivity = &stun.Server{Config: cfg, Bind: spec.Bind, Log: glog.With("svc", "stun"), DiscoveryVersion: d.Info.DiscoveryVersion, Games: []string{d.Info.Key}}
+			owners[d.Info.Key] = connectivity
 		} else if spec.STUN.Port != 0 || spec.STUN.AltPort != 0 || spec.STUN.Mode != "" {
-			return nil, fmt.Errorf("%s has no connectivity service", d.Key)
+			return nil, fmt.Errorf("%s has no connectivity service", d.Info.Key)
 		}
 		configured = append(configured, configuredGame{spec: spec, definition: d, bind: bind, public: public, connectivity: connectivity})
 		if connectivity != nil {
@@ -167,17 +167,17 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 		}
 		owner := owners[key]
 		d := registry[key]
-		if owner == nil || d.DiscoveryOnly || d.STUNPort != g.definition.STUNPort || d.AltPort != g.definition.AltPort {
-			return nil, fmt.Errorf("%s: transport owner %q must have its own SDK listener with the same discovery ports", g.definition.Key, key)
+		if owner == nil || d.Info.DiscoveryOnly || d.Info.STUNPort != g.definition.Info.STUNPort || d.Info.AltPort != g.definition.Info.AltPort {
+			return nil, fmt.Errorf("%s: transport owner %q must have its own SDK listener with the same discovery ports", g.definition.Info.Key, key)
 		}
 		if owner.Bind != g.bind.String() || owner.PublicIP != g.public {
-			return nil, fmt.Errorf("%s: shared transport must use the owner's bind and public_ip", g.definition.Key)
+			return nil, fmt.Errorf("%s: shared transport must use the owner's bind and public_ip", g.definition.Info.Key)
 		}
-		if err := owner.AddTransport(g.definition.DiscoveryVersion); err != nil {
-			return nil, fmt.Errorf("%s: %w", g.definition.Key, err)
+		if err := owner.AddTransport(g.definition.Info.DiscoveryVersion); err != nil {
+			return nil, fmt.Errorf("%s: %w", g.definition.Info.Key, err)
 		}
 		g.connectivity = owner
-		owner.Games = append(owner.Games, g.definition.Key)
+		owner.Games = append(owner.Games, g.definition.Info.Key)
 		owner.Log = log.With("svc", "stun", "transport", key)
 	}
 	for _, share := range shared {
@@ -194,41 +194,41 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 	}
 	for _, g := range configured {
 		spec, d, bind, public, connectivity := g.spec, g.definition, g.bind, g.public, g.connectivity
-		glog := log.With("game", d.Key)
+		glog := log.With("game", d.Info.Key)
 
-		runtime, err := d.New(game.Options{Bind: bind, PublicIP: public, Store: db.ForGame(d.Key), Sessions: sessions, AuthMode: c.AuthMode, Log: glog, Connectivity: connectivity, Settings: spec.Options})
+		runtime, err := d.Build(title.Env{Info: d.Info, Presence: presence, Bind: bind, PublicIP: public, Store: db.ForGame(d.Info.Key), Sessions: sessions, AuthMode: c.AuthMode, Log: glog, Connectivity: connectivity, Settings: spec.Options})
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", d.Key, err)
+			return nil, fmt.Errorf("%s: %w", d.Info.Key, err)
 		}
 
 		for _, svc := range runtime.Services {
 			address := svc.UDPAddress()
 			if !address.IsValid() || !address.Addr().Is4() || address.Port() == 0 {
-				return nil, fmt.Errorf("%s: invalid UDP service address", d.Key)
+				return nil, fmt.Errorf("%s: invalid UDP service address", d.Info.Key)
 			}
 			for _, used := range udp {
 				if int(address.Port()) == used.port && (address.Addr() == used.bind || address.Addr().IsUnspecified() || used.bind.IsUnspecified()) {
-					return nil, fmt.Errorf("UDP %s conflicts between %s and %s", address, used.game, d.Key)
+					return nil, fmt.Errorf("UDP %s conflicts between %s and %s", address, used.game, d.Info.Key)
 				}
 			}
-			udp = append(udp, socket{address.Addr(), int(address.Port()), d.Key})
+			udp = append(udp, socket{address.Addr(), int(address.Port()), d.Info.Key})
 			app.Services = append(app.Services, svc)
 		}
-		if len(d.TitleIDs) == 0 {
+		if len(d.Info.TitleIDs) == 0 {
 			if spec.TCPPort != 0 {
-				return nil, fmt.Errorf("%s has no TCP service", d.Key)
+				return nil, fmt.Errorf("%s has no TCP service", d.Info.Key)
 			}
 			continue
 		}
 		if runtime.Auth == nil || runtime.Lobby == nil {
-			return nil, fmt.Errorf("%s: missing auth or lobby", d.Key)
+			return nil, fmt.Errorf("%s: missing auth or lobby", d.Info.Key)
 		}
 		port := spec.TCPPort
 		if port == 0 {
-			port = d.TCPPort
+			port = d.Info.TCPPort
 		}
 		if port < 1 || port > 65535 {
-			return nil, fmt.Errorf("%s: invalid TCP port", d.Key)
+			return nil, fmt.Errorf("%s: invalid TCP port", d.Info.Key)
 		}
 		address := net.JoinHostPort(spec.Bind, strconv.Itoa(port))
 		for existing := range app.TCP {
@@ -239,11 +239,11 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 		}
 		tcp := app.TCP[address]
 		if tcp == nil {
-			tcp = &server.TCP{Auth: map[uint32]*auth.Service{}, Lobby: &gateway.Server{Sessions: sessions, Applications: map[string]gateway.Application{}, Log: log.With("svc", "gateway")}, Log: log}
+			tcp = &server.TCP{Auth: map[uint32]*auth.Service{}, Lobby: &service.Gateway{Sessions: sessions, Applications: map[string]service.Application{}, Log: log.With("svc", "gateway")}, Log: log}
 			app.TCP[address] = tcp
 		}
-		tcp.Lobby.Applications[d.Key] = runtime.Lobby
-		for _, title := range d.TitleIDs {
+		tcp.Lobby.Applications[d.Info.Key] = runtime.Lobby
+		for _, title := range d.Info.TitleIDs {
 			if _, ok := tcp.Auth[title]; ok {
 				return nil, fmt.Errorf("duplicate title %d on %s", title, address)
 			}
@@ -255,10 +255,10 @@ func Build(c Config, definitions []game.Definition, db store.Database, log *slog
 	return app, nil
 }
 
-func Run(ctx context.Context, c Config, definitions []game.Definition, log *slog.Logger) error {
-	var db store.Database = store.NewMemoryDB()
+func Run(ctx context.Context, c Config, definitions []title.Definition, log *slog.Logger) error {
+	var db storage.Database = storage.NewMemoryDB()
 	if c.DatabaseURL != "" {
-		pg, err := store.OpenPostgres(ctx, c.DatabaseURL)
+		pg, err := storage.OpenPostgres(ctx, c.DatabaseURL)
 		if err != nil {
 			return err
 		}
@@ -267,6 +267,11 @@ func Run(ctx context.Context, c Config, definitions []game.Definition, log *slog
 		log.Warn("no database URL: data lives in memory")
 	}
 	defer db.Close()
+	if added, err := db.BackfillLogins(ctx, auth.LoginIDs); err != nil {
+		return err
+	} else if added > 0 {
+		log.Info("account login ids added", "ids", added)
+	}
 	app, err := Build(c, definitions, db, log)
 	if err != nil {
 		return err

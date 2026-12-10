@@ -3,19 +3,19 @@ package svr2007
 import (
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/stats"
 	"github.com/princebyyourlogic/angelware/internal/storage"
 )
 
-func StatsOptions() services.StatsOptions {
-	return services.StatsOptions{DecodeWrite: decodeStats, EncodeRow: encodeStats}
+func StatsOptions() stats.Options {
+	return stats.Options{DecodeWrite: decodeStats, EncodeRow: encodeStats}
 }
-func decodeStats(fields []bitbuf.Field) (store.StatsRow, error) {
+func decodeStats(fields []bitbuf.Field) (storage.StatsRow, error) {
 	if len(fields) < 5 || fields[0].Type != bitbuf.U8 || fields[1].Type != bitbuf.U8 || fields[2].Type != bitbuf.I32 || fields[3].Type != bitbuf.U64 || fields[4].Type != bitbuf.I64 {
-		return store.StatsRow{}, fmt.Errorf("invalid WWE stats header")
+		return storage.StatsRow{}, fmt.Errorf("invalid WWE stats header")
 	}
-	row := store.StatsRow{Flag: uint8(fields[1].Int), Board: int32(fields[2].Int), Rating: int64(fields[4].Int), Values: []int32{}}
+	row := storage.StatsRow{Flag: uint8(fields[1].Int), Board: int32(fields[2].Int), Rating: int64(fields[4].Int), Values: []int32{}}
 	for _, f := range fields[5:] {
 		if f.Type != bitbuf.I32 {
 			return row, fmt.Errorf("invalid WWE stats column")
@@ -24,7 +24,7 @@ func decodeStats(fields []bitbuf.Field) (store.StatsRow, error) {
 	}
 	return row, nil
 }
-func encodeStats(r store.RankedRow) []bitbuf.Field {
+func encodeStats(r storage.RankedRow) []bitbuf.Field {
 	name := r.Name
 	if len(name) > 63 {
 		name = name[:63]

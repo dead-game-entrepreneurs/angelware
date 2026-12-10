@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+)
 
 func TestObserverConfiguration(t *testing.T) {
 	for _, tt := range []struct {
@@ -18,8 +22,10 @@ func TestObserverConfiguration(t *testing.T) {
 			t.Setenv("ANGELWARE_SVR_RELAY_REWRITE", tt.rewrite)
 			t.Setenv("ANGELWARE_SVR_OBSERVER", "on")
 			_, err := loadLegacyConfig()
-			if (err == nil) != tt.valid {
-				t.Fatalf("valid=%v error=%v", tt.valid, err)
+			if tt.valid {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
 			}
 		})
 	}

@@ -3,8 +3,8 @@ package svr2007
 import (
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/dw/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/services"
+	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
+	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
 
 // Search filtering for matchmaking task 5.
@@ -149,12 +149,12 @@ func (q searchQuery) matches(info []bitbuf.Field) (bool, int32) {
 }
 
 // Search selects rooms using WWE's search field meanings.
-func Search(args []bitbuf.Field, rooms []services.Candidate) []services.Candidate {
+func Search(args []bitbuf.Field, rooms []matchmaking.Candidate) []matchmaking.Candidate {
 	return parseQuery(args).selectRooms(rooms)
 }
-func (q searchQuery) selectRooms(rooms []services.Candidate) []services.Candidate {
+func (q searchQuery) selectRooms(rooms []matchmaking.Candidate) []matchmaking.Candidate {
 	type ranked struct {
-		room     services.Candidate
+		room     matchmaking.Candidate
 		distance int32
 	}
 	limit := q.maxResults
@@ -173,7 +173,7 @@ func (q searchQuery) selectRooms(rooms []services.Candidate) []services.Candidat
 		}
 		return found[i].room.Order < found[j].room.Order
 	})
-	out := make([]services.Candidate, 0, min(len(found), limit))
+	out := make([]matchmaking.Candidate, 0, min(len(found), limit))
 	for _, r := range found[:min(len(found), limit)] {
 		out = append(out, r.room)
 	}
