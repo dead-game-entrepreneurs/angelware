@@ -81,8 +81,10 @@ A push to `main` deploys to production automatically once CI passes
 
 Keep handwritten code comments to about two lines; put protocol rationale in
 `docs/games/<key>/` and link to it. Update `.env.example`, `compose.yaml`, the
-example game JSON in `configs/` and the README together when a setting or port
-changes. Keep the [architecture](docs/architecture.md) and
+example game JSON in `configs/`, the README, [ports](docs/ports.md) and
+[configuration](docs/deployment.md#configuration) together when a setting or port
+changes, and [connecting a game](docs/playing.md) when what a game supports or
+its client setup changes. Keep the [architecture](docs/architecture.md) and
 [service pages](docs/services/README.md) current with the code.
 
 Logging follows [docs/logging.md](docs/logging.md): client IPs, account names
@@ -97,5 +99,6 @@ Docs, tests and fixtures use only documentation addresses (192.0.2.0/24,
 rejects other IPv4 addresses (apart from OutRun's virtual relay range and the
 community DNAS address), email addresses, home-directory paths and key material. Never commit `.env` files,
 credentials, database dumps, captures, logs, disc images, extracted game code
-or decompiler output; `disc/`, `work/` and `ghidra/` stay local. Captures from
+or decompiler output; `disc/`, `work/` and `ghidra/` stay local
+([publication boundary](docs/deployment.md#publication-boundary)). Captures from
 the beta capture service can hold credentials and stay private.

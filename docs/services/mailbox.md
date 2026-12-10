@@ -23,7 +23,8 @@ Friend notifications (types 1-4 and 8) are stored once for every title: the
 first title the player opens that can encode the type delivers it, and an ack
 or clear from any title removes it. Invitations and their answers (5-7) stay in
 the title that sent them. Presence (9, 10) is pushed, never stored. A fetch
-also clears friend-request notifications whose request was already resolved.
+also deletes friend-request notifications whose request was already resolved,
+each by its message id, so a fresh request between the same pair keeps its own.
 
 `Notify` stores a message only if the sending title's codec can encode it,
 then pushes it to the recipient's open connections: in any title for a shared

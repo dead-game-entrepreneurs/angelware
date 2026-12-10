@@ -37,8 +37,10 @@ The connection sender at `0x4c7138` uses legacy u16 framing, 3DES-CBC and
 `0xDEADBEEF`, matching WWE and OutRun. Task factory `0x278738` uses typed
 slot/sequence/task bytes. Account IDs at `0x274ae8` hash the original name with
 Tiger-192; signup `0x271e38`, login `0x272300` and ticket decoder `0x272b18`
-use the existing credential and ticket format. Credentials are shared across
-games; rooms, friends and statistics remain scoped to Stacked.
+use the existing credential and ticket format. Accounts, friends and presence
+are shared across games ([shared accounts](../../architecture.md#shared-accounts));
+rooms, invitations and statistics stay in Stacked. Stacked's mailbox cannot show
+friend messages, so those wait for a title that can.
 
 The combined **Create User / Login** button first sends account login, even for
 a new username. `0x1f3c48` maps `BD_AUTH_BAD_ACCOUNT` (704) to UI state `0x24`;

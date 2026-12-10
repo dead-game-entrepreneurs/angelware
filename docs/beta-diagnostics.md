@@ -1,17 +1,19 @@
 # Beta diagnostics
 
-Run the hosted beta with the optional diagnostics override:
+The hosted beta runs with the optional diagnostics overlay, `compose.beta.yaml`:
+debug-level log rotation for the server and a passive capture sidecar. On the
+deployed host, `shared/beta` in `~/angelware-service` turns it on: the deploy
+script and `bin/angelware` then add the overlay, and each deployment builds the
+capture image and keeps the sidecar running
+([automatic deployment](deployment.md#automatic-deployment)). PostgreSQL does not
+need to restart. Capture restarts automatically after a host reboot, and a
+health check reports stopped or stale capture and low disk.
+
+In a plain checkout, start it with both files:
 
 ```sh
 docker compose -f compose.yaml -f compose.beta.yaml up -d --build angelware capture
 ```
-
-The override enables debug application logs and a passive capture sidecar. Use
-both Compose files for subsequent deployments so the debug/log-rotation settings
-stay enabled. PostgreSQL does not need to restart. Capture restarts automatically
-after host reboot, and a health check reports stopped/stale capture or low disk.
-To make plain `docker compose` commands keep beta mode, set
-`COMPOSE_FILE=compose.yaml:compose.beta.yaml` in that machine's `.env`.
 
 ## What is recorded
 
@@ -79,14 +81,15 @@ Ask for the time **with timezone**, player/account names, who hosted, the game
 stage, and what each player saw. Preserve the incident promptly before rotation:
 
 ```sh
-scripts/beta-bundle \
+~/angelware-service/current/scripts/beta-bundle \
   --since 2026-11-12T15:35:00-06:00 \
   --until 2026-11-12T15:45:00-06:00 \
   --label ready-up-delay
 ```
 
 With no times it selects the last 30 minutes. The private `.tar.gz` goes into
-ignored `work/beta-bundles/`, with logs, overlapping PCAP segments, safe runtime
+`~/angelware-service/incidents/` on the deployed host (ignored `work/beta-bundles/`
+in a checkout), with logs, overlapping PCAP segments, safe runtime
 settings/image/revision metadata, capture status, and resource counters.
 Segments include surrounding traffic from other sessions; a snapshot of the
 live segment can end with a partial final packet, which offline readers can
@@ -96,8 +99,9 @@ The helper reports the number of matching capture segments. It requires the
 running beta stack and local Docker access on the hosted machine.
 
 ```sh
-docker compose -f compose.yaml -f compose.beta.yaml ps
-docker compose -f compose.yaml -f compose.beta.yaml logs --tail 10 capture
+cd ~/angelware-service
+bin/angelware ps
+bin/angelware logs --tail 10 capture
 ```
 
 Classic PCAP output works with Wireshark and the repository's
@@ -109,9 +113,11 @@ protocols. Keep any derived plaintexts and keys private too.
 To stop diagnostics without stopping the game server:
 
 ```sh
-docker compose -f compose.yaml -f compose.beta.yaml stop capture
+cd ~/angelware-service
+bin/angelware stop capture
 ```
 
-This stops new packets; existing captures continue to occupy disk. Recreate the
-game service with the base Compose file to return to its configured log level
-and logging driver. Neither action changes DNS or firewall rules.
+This stops new packets; existing captures continue to occupy disk. To leave
+beta mode, remove `shared/beta`; the next deployment then uses the base Compose
+file, with its configured log level and logging driver. Neither action changes
+DNS or firewall rules.

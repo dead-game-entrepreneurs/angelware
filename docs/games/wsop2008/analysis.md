@@ -157,10 +157,12 @@ name. Type 1's registered factory (`0x342420`, factory vtable `0x4b29f0`) create
 `0x348bd8`; its actual decoder is `0x3489d0`, which adds u16 data length and a
 blob only when nonzero. This matches the existing mailbox/push encoding.
 
-The adapter reuses the shared friend/mailbox implementations with game-scoped
-storage and online presence. Automated encrypted-lobby tests cover proposal,
-push, pending list, mailbox fetch/ack, acceptance, online/offline presence and
-isolation from WWE's friend data. Retail request/accept and selecting a friend to
+The adapter reuses the shared friend/mailbox implementations. Since migration 4,
+friends, requests, blocks, friend notifications and presence are shared with the
+other titles ([shared accounts](../../architecture.md#shared-accounts)); game
+invitations stay in WSOP. Automated encrypted-lobby tests cover proposal, push,
+pending list, mailbox fetch/ack, acceptance, online/offline presence, and friends
+and presence across WSOP and WWE. Retail request/accept and selecting a friend to
 accept a game invitation were confirmed. The server sent the type-5 push to the
 laptop's active gateway connection without a write error.
 
