@@ -8,6 +8,8 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/service"
 )
@@ -39,9 +41,8 @@ func observerRoom(t *testing.T) (*Service, *observerGateway, []bitbuf.Field, *[]
 	}
 	m.ObserveConnectivity = func(e ConnectivityEvent) { events = append(events, e) }
 	m.create(host, service.Task{ID: mmCreate}, info)
-	if len(events) != 1 || !events[0].Created {
-		t.Fatal("fresh eligible room was not observed")
-	}
+	require.Len(t, events, 1, "fresh eligible room was not observed")
+	require.True(t, events[0].Created, "fresh eligible room was not observed")
 	return m, host, info, &events
 }
 
@@ -54,26 +55,20 @@ func updatedPeers(info []bitbuf.Field, n uint64) []bitbuf.Field {
 func TestNativeCompletionRequiresRoomOwnerAndCountTransition(t *testing.T) {
 	m, host, info, events := observerRoom(t)
 	guest := &observerGateway{"198.51.100.2"}
-	if len(m.search(guest, nil)) != 1 {
-		t.Fatal("room missing")
-	}
+	require.Len(t, m.search(guest, nil), 1, "room missing")
 	m.update(guest, updatedPeers(info, 2))
-	if len(*events) != 1 {
-		t.Fatal("non-owner forged a completion report")
-	}
+	require.Len(t, *events, 1, "non-owner forged a completion report")
 	m.update(host, updatedPeers(info, 1))
 	m.update(host, updatedPeers(info, 2))
 	m.update(host, updatedPeers(info, 2))
-	if len(*events) != 2 {
-		t.Fatal("completion absent or repeated without a new count transition")
-	}
+	require.Len(t, *events, 2, "completion absent or repeated without a new count transition")
 	e := (*events)[1]
-	if !e.UniqueGuest || e.GuestIP.String() != guest.ip || e.Host.String() != "198.51.100.1:3074" || e.Created {
-		t.Fatal("completion is not bound to the fresh room and guest")
-	}
-	if m.sessions[e.Room].info[slotPublicUsed].Int != 2 || len(m.search(guest, nil)) != 0 {
-		t.Fatal("observer altered slots or exposed a full room")
-	}
+	require.True(t, e.UniqueGuest, "completion is not bound to the fresh room and guest")
+	require.Equal(t, guest.ip, e.GuestIP.String(), "completion is not bound to the fresh room and guest")
+	require.Equal(t, "198.51.100.1:3074", e.Host.String(), "completion is not bound to the fresh room and guest")
+	require.False(t, e.Created, "completion is not bound to the fresh room and guest")
+	require.EqualValues(t, 2, m.sessions[e.Room].info[slotPublicUsed].Int, "observer altered slots or exposed a full room")
+	require.Empty(t, m.search(guest, nil), "observer altered slots or exposed a full room")
 }
 
 func TestMultipleRoomKeyRecipientsRemainAmbiguous(t *testing.T) {
@@ -81,9 +76,8 @@ func TestMultipleRoomKeyRecipientsRemainAmbiguous(t *testing.T) {
 	m.search(&observerGateway{"198.51.100.2"}, nil)
 	m.search(&observerGateway{"198.51.100.3"}, nil)
 	m.update(host, updatedPeers(info, 2))
-	if len(*events) != 2 || (*events)[1].UniqueGuest {
-		t.Fatal("occupancy attributed to one of multiple key recipients")
-	}
+	require.Len(t, *events, 2, "occupancy attributed to one of multiple key recipients")
+	require.False(t, (*events)[1].UniqueGuest, "occupancy attributed to one of multiple key recipients")
 }
 
 func TestObserverRejectsMalformedCountsAndSpoofedHost(t *testing.T) {
@@ -91,17 +85,13 @@ func TestObserverRejectsMalformedCountsAndSpoofedHost(t *testing.T) {
 	m.search(&observerGateway{"198.51.100.2"}, nil)
 	bad := updatedPeers(info, 3)
 	m.update(host, bad)
-	if len(*events) != 1 {
-		t.Fatal("invalid two-player count reported completion")
-	}
+	require.Len(t, *events, 1, "invalid two-player count reported completion")
 	m.update(host, updatedPeers(info, 1))
 	spoof := updatedPeers(info, 2)
 	spoof[0] = bitbuf.Bytes(bitbuf.Blob, append([]byte(nil), info[0].Bytes...))
 	spoof[0].Bytes[18] ^= 1
 	m.update(host, spoof)
-	if len(*events) != 1 {
-		t.Fatal("changed or spoofed host endpoint accepted")
-	}
+	require.Len(t, *events, 1, "changed or spoofed host endpoint accepted")
 }
 
 func TestFindByIDTracksTheInviteKeyRecipient(t *testing.T) {
@@ -109,14 +99,12 @@ func TestFindByIDTracksTheInviteKeyRecipient(t *testing.T) {
 	guest := &observerGateway{"198.51.100.2"}
 	w := bitbuf.NewWriter(true).U8(0).Field(bitbuf.Bytes(bitbuf.Blob, info[infoID].Bytes))
 	r, err := bitbuf.NewReader(w.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	m.Handle(guest, service.Task{ID: mmFindByID, Args: r})
 	m.update(host, updatedPeers(info, 2))
-	if len(*events) != 2 || !(*events)[1].UniqueGuest || (*events)[1].GuestIP.String() != guest.ip {
-		t.Fatal("find-by-ID/invite key recipient was not tracked")
-	}
+	require.Len(t, *events, 2, "find-by-ID/invite key recipient was not tracked")
+	require.True(t, (*events)[1].UniqueGuest, "find-by-ID/invite key recipient was not tracked")
+	require.Equal(t, guest.ip, (*events)[1].GuestIP.String(), "find-by-ID/invite key recipient was not tracked")
 }
 
 const slotPublicUsed = 4

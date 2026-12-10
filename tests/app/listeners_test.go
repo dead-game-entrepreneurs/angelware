@@ -1,8 +1,7 @@
-package app
+package app_test
 
 import (
 	"context"
-	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -10,6 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/princebyyourlogic/angelware/internal/app"
 	"github.com/princebyyourlogic/angelware/internal/games/familyfeud"
 	"github.com/princebyyourlogic/angelware/internal/games/outrun2006"
 	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
@@ -21,9 +23,7 @@ import (
 func availablePort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
 	return port
@@ -34,16 +34,14 @@ func TestListenersServeDifferentDiscoveryVersionsAndShutDown(t *testing.T) {
 	for primary == alternate {
 		alternate = availablePort(t)
 	}
-	app, err := buildForTest(Config{Games: []GameConfig{
-		{Game: svr2007.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: Connectivity{Port: primary, AltPort: alternate}},
-		{Game: outrun2006.Key, Bind: "127.0.0.2", PublicIP: "127.0.0.2", TCPPort: tcpPort, STUN: Connectivity{Port: primary, AltPort: alternate}},
+	built, err := buildForTest(app.Config{Games: []app.GameConfig{
+		{Game: svr2007.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: app.Connectivity{Port: primary, AltPort: alternate}},
+		{Game: outrun2006.Key, Bind: "127.0.0.2", PublicIP: "127.0.0.2", TCPPort: tcpPort, STUN: app.Connectivity{Port: primary, AltPort: alternate}},
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- app.Run(ctx) }()
+	go func() { done <- built.Run(ctx) }()
 	defer cancel()
 	// Keep one TCP client idle to verify shutdown also waits for live handlers.
 	var idle net.Conn
@@ -55,9 +53,7 @@ func TestListenersServeDifferentDiscoveryVersionsAndShutDown(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer idle.Close()
 	for _, tt := range []struct {
 		ip      string
@@ -65,9 +61,7 @@ func TestListenersServeDifferentDiscoveryVersionsAndShutDown(t *testing.T) {
 		reply   int
 	}{{"127.0.0.1", []byte{0x1e, 2, 0}, 9}, {"127.0.0.2", []byte{0x1e, 0xa5, 1, 0}, 12}} {
 		conn, err := net.Dial("udp4", net.JoinHostPort(tt.ip, strconv.Itoa(primary)))
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		defer conn.Close()
 		var n int
 		packet := make([]byte, 64)
@@ -82,31 +76,26 @@ func TestListenersServeDifferentDiscoveryVersionsAndShutDown(t *testing.T) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		if err != nil || n != tt.reply || packet[0] != 0x1f {
-			t.Fatalf("discovery %s: %x %v", tt.ip, packet[:n], err)
-		}
+		require.NoError(t, err, "discovery %s", tt.ip)
+		require.Equal(t, tt.reply, n, "discovery %s: %x", tt.ip, packet[:n])
+		require.EqualValues(t, 0x1f, packet[0], "discovery %s: %x", tt.ip, packet[:n])
 	}
 	cancel()
 	select {
 	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("shutdown: %v", err)
-		}
+		require.ErrorIs(t, err, context.Canceled, "shutdown")
 	case <-time.After(2 * time.Second):
-		t.Fatal("listeners did not stop")
+		require.FailNow(t, "listeners did not stop")
 	}
 }
 func TestTCPOnlyDefinition(t *testing.T) {
 	d := svr2007.Definition()
 	d.Info.STUNPort = 0
 	d.Info.AltPort = 0
-	app, err := Build(Config{Games: []GameConfig{{Game: d.Info.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1"}}}, []title.Definition{d}, storage.NewMemoryDB(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(app.TCP) != 1 || len(app.UDP) != 0 {
-		t.Fatal("TCP-only capabilities ignored")
-	}
+	built, err := app.Build(app.Config{Games: []app.GameConfig{{Game: d.Info.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1"}}}, []title.Definition{d}, storage.NewMemoryDB(), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, err)
+	require.Len(t, built.TCP, 1, "TCP-only capabilities ignored")
+	require.Empty(t, built.UDP, "TCP-only capabilities ignored")
 }
 
 func TestSharedDiscoveryUsesSameUDPListenersWithDifferentPolicies(t *testing.T) {
@@ -115,22 +104,18 @@ func TestSharedDiscoveryUsesSameUDPListenersWithDifferentPolicies(t *testing.T) 
 	for primary == alternate {
 		alternate = availablePort(t)
 	}
-	app, err := buildForTest(Config{Games: []GameConfig{
-		{Game: familyfeud.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: Connectivity{ShareTransportWith: svr2007.Key}},
-		{Game: outrun2006.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: Connectivity{ShareWith: svr2007.Key}},
-		{Game: svr2007.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: Connectivity{Port: primary, AltPort: alternate, Mode: stun.Adaptive}},
+	built, err := buildForTest(app.Config{Games: []app.GameConfig{
+		{Game: familyfeud.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: app.Connectivity{ShareTransportWith: svr2007.Key}},
+		{Game: outrun2006.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: app.Connectivity{ShareWith: svr2007.Key}},
+		{Game: svr2007.Key, Bind: "127.0.0.1", PublicIP: "127.0.0.1", TCPPort: tcpPort, STUN: app.Connectivity{Port: primary, AltPort: alternate, Mode: stun.Adaptive}},
 	}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- app.Run(ctx) }()
+	go func() { done <- built.Run(ctx) }()
 	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer conn.Close()
 	target := net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: primary}
 	for _, tt := range []struct {
@@ -156,17 +141,15 @@ func TestSharedDiscoveryUsesSameUDPListenersWithDifferentPolicies(t *testing.T) 
 				break
 			}
 		}
-		if err != nil || n != tt.size || source.Port != tt.source {
-			t.Fatalf("shared discovery request %x: size=%d source=%v err=%v", tt.request, n, source, err)
-		}
+		require.NoError(t, err, "shared discovery request %x", tt.request)
+		require.Equal(t, tt.size, n, "shared discovery request %x: source=%v", tt.request, source)
+		require.Equal(t, tt.source, source.Port, "shared discovery request %x: size=%d", tt.request, n)
 	}
 	cancel()
 	select {
 	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatal(err)
-		}
+		require.ErrorIs(t, err, context.Canceled)
 	case <-time.After(2 * time.Second):
-		t.Fatal("shared listeners did not stop")
+		require.FailNow(t, "shared listeners did not stop")
 	}
 }

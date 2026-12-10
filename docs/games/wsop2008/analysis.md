@@ -42,9 +42,12 @@ branch; they are not required production DNS overrides.
 | Discovery | Packed v2 | Packed v2 |
 | Matchmaking fields | Common seven + 13 i32 + name + 2 i32 | Game-specific subclasses |
 
-For cross-game account testing, use an account originally created with a
-lowercase username. Older mixed-case identities hash differently; this change
-does not migrate or merge those accounts.
+Because WSOP hashes the lowercased name, a mixed-case account made in another
+title derives a different id here. Every account answers to both ids
+(`account_logins`, see [shared accounts](../../architecture.md#shared-accounts)),
+and the ticket carries the account's own id. That a retail WSOP client accepts a
+ticket whose id differs from the one it sent is still a candidate: test it with
+a mixed-case account created in WWE before relying on it.
 
 ## Authentication and framing evidence
 

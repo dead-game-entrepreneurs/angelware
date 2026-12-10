@@ -12,7 +12,7 @@ import (
 type Message struct {
 	ID       uint64
 	To       uint64
-	Type     uint32 // 1 friend request ... 8 friend message; see lobby/mailbox.go
+	Type     uint32 // 1 friend request ... 8 friend message; see service/mailbox
 	From     uint64
 	FromName string
 	Small    uint16 // the u16 some message types carry

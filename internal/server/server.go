@@ -59,11 +59,12 @@ func (s *TCP) Serve(ctx context.Context, ln net.Listener) error {
 			continue
 		}
 		active.Add(1)
-		go func() { defer active.Done(); s.handle(ctx, c) }()
+		go func() { defer active.Done(); s.ServeConn(ctx, c) }()
 	}
 }
 
-func (s *TCP) handle(ctx context.Context, c net.Conn) {
+// ServeConn classifies one connection by its first frame and serves it until it closes.
+func (s *TCP) ServeConn(ctx context.Context, c net.Conn) {
 	defer c.Close()
 	if tc, ok := c.(*net.TCPConn); ok {
 		tc.SetKeepAlive(true)

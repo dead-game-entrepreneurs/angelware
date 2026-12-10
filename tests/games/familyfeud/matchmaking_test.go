@@ -1,8 +1,11 @@
-package familyfeud
+package familyfeud_test
 
 import (
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/princebyyourlogic/angelware/internal/games/familyfeud"
 	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
 )
@@ -18,18 +21,16 @@ func testRoom(name string, used uint64) []bitbuf.Field {
 func TestPublicOpenSearchAndMalformedSchemas(t *testing.T) {
 	rooms := []matchmaking.Candidate{{Info: testRoom("new", 1), Order: 2}, {Info: testRoom("full", 2), Order: 0}, {Info: testRoom("old", 1), Order: 1}}
 	q := []bitbuf.Field{bitbuf.Int(bitbuf.I32, 2), bitbuf.Int(bitbuf.I32, 20), bitbuf.Int(bitbuf.I32, 1)}
-	got := Search(q, rooms)
-	if len(got) != 2 || got[0].Order != 1 || got[1].Order != 2 {
-		t.Fatal("public-open query did not filter/order rooms")
-	}
+	got := familyfeud.Search(q, rooms)
+	require.Len(t, got, 2, "public-open query did not filter/order rooms")
+	require.EqualValues(t, 1, got[0].Order, "public-open query did not filter/order rooms")
+	require.EqualValues(t, 2, got[1].Order, "public-open query did not filter/order rooms")
 	q[1].Int = 1
-	if got := Search(q, rooms); len(got) != 1 || got[0].Order != 1 {
-		t.Fatal("result limit ignored")
-	}
+	got = familyfeud.Search(q, rooms)
+	require.Len(t, got, 1, "result limit ignored")
+	require.EqualValues(t, 1, got[0].Order, "result limit ignored")
 	q[2].Int = 2
-	if len(Search(q, rooms)) != 0 {
-		t.Fatal("minimum openings ignored")
-	}
+	require.Empty(t, familyfeud.Search(q, rooms), "minimum openings ignored")
 	for _, edit := range []func([]bitbuf.Field){
 		func(r []bitbuf.Field) { r[0].Bytes = r[0].Bytes[:24] },
 		func(r []bitbuf.Field) { r[7].Bytes = []byte("name\x00suffix") },
@@ -40,9 +41,7 @@ func TestPublicOpenSearchAndMalformedSchemas(t *testing.T) {
 	} {
 		r := testRoom("valid", 1)
 		edit(r)
-		if ValidateSession(r) == nil {
-			t.Fatal("malformed session accepted")
-		}
+		require.Error(t, familyfeud.ValidateSession(r), "malformed session accepted")
 	}
 	for _, q := range [][]bitbuf.Field{
 		{bitbuf.Int(bitbuf.I32, 2), bitbuf.Int(bitbuf.I32, 20)},
@@ -50,8 +49,6 @@ func TestPublicOpenSearchAndMalformedSchemas(t *testing.T) {
 		{bitbuf.Int(bitbuf.I32, 2), bitbuf.Int(bitbuf.I32, 0xffffffff), bitbuf.Int(bitbuf.I32, 1)},
 		{bitbuf.Int(bitbuf.I32, 2), bitbuf.Int(bitbuf.I32, 20), bitbuf.Int(bitbuf.I32, 0)},
 	} {
-		if len(Search(q, rooms)) != 0 {
-			t.Fatal("unsupported or malformed search returned rooms")
-		}
+		require.Empty(t, familyfeud.Search(q, rooms), "unsupported or malformed search returned rooms")
 	}
 }

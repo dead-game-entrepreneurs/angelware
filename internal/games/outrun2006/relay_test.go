@@ -9,11 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/princebyyourlogic/angelware/internal/games/outrun2006/peer"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/internal/title"
 )
 
 type relayTestClient struct{ value service.Session }
@@ -41,65 +40,12 @@ func TestNativeTokenRequiresEncryptedTaskAndRevokesOnClose(t *testing.T) {
 	h := (relayLobby{Application: noopLobby{}, relay: relay}).Open(context.Background(), client)
 	ep := netip.MustParseAddrPort("192.0.2.1:3658")
 	register := peer.Frame(peer.Register, peer.Token(client.value.Token), netip.Addr{}, nil)
-	if _, out := relay.Handle(ep, register, time.Now()); out != nil {
-		t.Fatal("plain hello authorized native transport")
-	}
+	_, out := relay.Handle(ep, register, time.Now())
+	require.Nil(t, out, "plain hello authorized native transport")
 	h.Handle(context.Background(), service.Task{})
-	if _, out := relay.Handle(ep, register, time.Now()); out == nil {
-		t.Fatal("encrypted task did not authorize native transport")
-	}
+	_, out = relay.Handle(ep, register, time.Now())
+	require.NotNil(t, out, "encrypted task did not authorize native transport")
 	h.Close(context.Background())
-	if _, out := relay.Handle(ep, register, time.Now()); out != nil {
-		t.Fatal("closed gateway left native transport authorized")
-	}
-}
-
-// Exercise the composed game, rather than granting peer admission directly.
-func TestMatchmakingDisclosesNativePeersAndHostCloseRevokes(t *testing.T) {
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	runtime, err := Build(title.Env{Info: Definition().Info, Bind: netip.MustParseAddr("127.0.0.1"), Log: log, Store: storage.NewMemoryDB().ForGame(Key), Sessions: service.NewSessions(), Settings: []byte(`{"native_relay":true}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	relay := runtime.Services[0].(*peer.Relay)
-	host := runtime.Lobby.Open(context.Background(), relayTestClient{value: service.Session{Token: [16]byte{1}, UserID: 1}})
-	guest := runtime.Lobby.Open(context.Background(), relayTestClient{value: service.Session{Token: [16]byte{2}, UserID: 2}})
-	defer guest.Close(context.Background())
-	task := func(id uint8, fields []bitbuf.Field) service.Task {
-		t.Helper()
-		args, err := bitbuf.NewReader(bitbuf.NewWriter(true).U8(0).Fields(fields).Bytes())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return service.Task{Service: 5, ID: id, Args: args}
-	}
-	// Initial authenticated tasks authorize transport but reveal no rooms.
-	host.Handle(context.Background(), task(5, nil))
-	guest.Handle(context.Background(), task(5, nil))
-	he := netip.MustParseAddrPort("192.0.2.1:40001")
-	ge := netip.MustParseAddrPort("192.0.2.1:40002")
-	now := time.Now()
-	_, ha := relay.Handle(he, peer.Frame(peer.Register, peer.Token{1}, netip.Addr{}, nil), now)
-	_, ga := relay.Handle(ge, peer.Frame(peer.Register, peer.Token{2}, netip.Addr{}, nil), now)
-	if ha == nil || ga == nil {
-		t.Fatal("composed lobby did not authorize registration")
-	}
-	hostIP := netip.AddrFrom4([4]byte(ha[24:28]))
-	packet := peer.Frame(peer.Data, peer.Token{2}, hostIP, []byte{0, 0, 0x12})
-	host.Handle(context.Background(), task(1, room()))
-	if _, out := relay.Handle(ge, packet, now); out != nil {
-		t.Fatal("room creation alone admitted guest")
-	}
-	query := []bitbuf.Field{bitbuf.Int(bitbuf.I32, 1), bitbuf.Int(bitbuf.I32, 50)}
-	for range 13 {
-		query = append(query, bitbuf.Int(bitbuf.I32, 0x7fffffff))
-	}
-	guest.Handle(context.Background(), task(5, query))
-	if dst, out := relay.Handle(ge, packet, now); dst != he || out == nil {
-		t.Fatal("search disclosure did not admit native probe")
-	}
-	host.Close(context.Background())
-	if _, out := relay.Handle(ge, packet, now); out != nil {
-		t.Fatal("host disconnect did not revoke room")
-	}
+	_, out = relay.Handle(ep, register, time.Now())
+	require.Nil(t, out, "closed gateway left native transport authorized")
 }

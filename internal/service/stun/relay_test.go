@@ -7,6 +7,9 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // network models consoles behind NATs with strict filtering: a datagram reaches
@@ -52,9 +55,7 @@ func newNetwork(t *testing.T, mode Mode, modes []string, pooled bool) *network {
 	}
 	cfg := Config{PublicIP: server, Port: 2273, AltPort: 2274, Mode: mode, RelayLo: 20000, RelayHi: 20199,
 		RelayMaxClients: 16, DirectWindow: time.Second}
-	if err := cfg.Validate(); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, cfg.Validate())
 	n.router = NewRouter(cfg, discard,
 		func(id int) (netip.AddrPort, error) { return netip.AddrPortFrom(server, uint16(20000+id)), nil },
 		func(id int) { n.closed = append(n.closed, id) })
@@ -62,9 +63,7 @@ func newNetwork(t *testing.T, mode Mode, modes []string, pooled bool) *network {
 	for i := range modes {
 		control := n.outgoing(i, n.primary)
 		out := n.router.Route(unhex("1e000100"), control, primary, t0)
-		if len(out) != 1 {
-			t.Fatal("no ip reply")
-		}
+		require.Len(t, out, 1, "no ip reply")
 		n.clients = append(n.clients, n.relay.clients[n.relay.controls[control]])
 	}
 	return n
@@ -117,9 +116,7 @@ func (n *network) source(o Outbound) netip.AddrPort {
 func (n *network) pump(out []Outbound, now time.Time, answerProbes bool) {
 	queue := slices.Clone(out)
 	for steps := 0; len(queue) > 0; steps++ {
-		if steps > 1000 {
-			n.t.Fatal("network did not quiesce")
-		}
+		require.LessOrEqual(n.t, steps, 1000, "network did not quiesce")
 		o := queue[0]
 		queue = queue[1:]
 		src := n.source(o)
@@ -168,9 +165,7 @@ func (n *network) isWaiting(i int, p []byte) bool {
 }
 
 func (n *network) last(i int) delivery {
-	if len(n.received[i]) == 0 {
-		n.t.Fatalf("client %d received nothing", i)
-	}
+	require.NotEmpty(n.t, n.received[i], "client %d received nothing", i)
 	return n.received[i][len(n.received[i])-1]
 }
 
@@ -181,15 +176,14 @@ func three(m string) []string { return []string{m, m, m} }
 func TestRelayAdvertisesVirtualEndpoints(t *testing.T) {
 	n := newNetwork(t, Relay, three("EDM"), false)
 	out := n.router.Route(unhex("1e000100"), n.clients[0].control, primary, at(1))
-	if got := unpackAddr(out[0].Payload[4:10]); got != n.clients[0].virtual {
-		t.Fatalf("advertised %v, want virtual %v", got, n.clients[0].virtual)
-	}
+	require.Equal(t, n.clients[0].virtual, unpackAddr(out[0].Payload[4:10]), "advertised endpoint is not the virtual one")
 	// Every NAT test is answered from the primary with the second port as the
 	// alternate, so the client reports Open.
 	for _, flags := range []string{"00", "02", "03"} {
 		out := n.router.Route(unhex("14000100"+flags+"000000"), n.clients[0].control, primary, at(1))
-		if len(out) != 1 || out[0].From != primary || unpackAddr(out[0].Payload[12:18]).Port() != 2274 {
-			t.Errorf("flags %s: %+v", flags, out)
+		if assert.Len(t, out, 1, "flags %s: %+v", flags, out) {
+			assert.Equal(t, primary, out[0].From, "flags %s: %+v", flags, out)
+			assert.EqualValues(t, 2274, unpackAddr(out[0].Payload[12:18]).Port(), "flags %s: %+v", flags, out)
 		}
 	}
 }
@@ -199,17 +193,16 @@ func TestRelayStrictFilteringDestinationDependentAndSharedIP(t *testing.T) {
 		for _, pooled := range []bool{false, true} {
 			n := newNetwork(t, Relay, modes, pooled)
 			n.pump(n.send(0, 1, payload, at(1)), at(1.1), true)
-			if got := n.last(1); got.from != n.clients[0].virtual || !bytes.Equal(got.data, payload) || len(n.received[2]) != 0 {
-				t.Fatalf("%v pooled=%v: %+v", modes, pooled, n.received)
-			}
+			got := n.last(1)
+			require.Equal(t, n.clients[0].virtual, got.from, "%v pooled=%v: %+v", modes, pooled, n.received)
+			require.Equal(t, payload, got.data, "%v pooled=%v: %+v", modes, pooled, n.received)
+			require.Empty(t, n.received[2], "%v pooled=%v: %+v", modes, pooled, n.received)
 			reply := []byte("\x02\x02\x00\x00\x01\x00opaque-answer")
 			n.pump(n.send(1, 0, reply, at(1.2)), at(1.2), true)
-			if got := n.last(0); got.from != n.clients[1].virtual || !bytes.Equal(got.data, reply) {
-				t.Fatalf("%v pooled=%v: reply %+v", modes, pooled, got)
-			}
-			if len(n.blocked) != 0 {
-				t.Fatalf("%v pooled=%v: blocked %d", modes, pooled, len(n.blocked))
-			}
+			got = n.last(0)
+			require.Equal(t, n.clients[1].virtual, got.from, "%v pooled=%v: reply %+v", modes, pooled, got)
+			require.Equal(t, reply, got.data, "%v pooled=%v: reply %+v", modes, pooled, got)
+			require.Empty(t, n.blocked, "%v pooled=%v: blocked %d", modes, pooled, len(n.blocked))
 		}
 	}
 }
@@ -219,13 +212,11 @@ func TestRelayMeshConnectionsStayDistinct(t *testing.T) {
 	for _, p := range [][2]int{{0, 1}, {0, 2}, {1, 2}, {2, 0}, {2, 1}, {1, 0}} {
 		packet := append(slices.Clone(payload), byte(p[0]), byte(p[1]))
 		n.pump(n.send(p[0], p[1], packet, at(1)), at(1.1), true)
-		if got := n.last(p[1]); got.from != n.clients[p[0]].virtual || !bytes.Equal(got.data, packet) {
-			t.Fatalf("%v: %+v", p, got)
-		}
+		got := n.last(p[1])
+		require.Equal(t, n.clients[p[0]].virtual, got.from, "%v: %+v", p, got)
+		require.Equal(t, packet, got.data, "%v: %+v", p, got)
 	}
-	if len(n.relay.flows) != 3 {
-		t.Fatalf("%d flows", len(n.relay.flows))
-	}
+	require.Len(t, n.relay.flows, 3, "%d flows", len(n.relay.flows))
 }
 
 func TestRelayProbeReplayWrongPortAndTampering(t *testing.T) {
@@ -238,16 +229,10 @@ func TestRelayProbeReplayWrongPortAndTampering(t *testing.T) {
 	corrupted := slices.Clone(echo)
 	corrupted[4] ^= 1
 	n.relay.receive(n.clients[1].id, corrupted, from, at(1.1))
-	if len(n.relay.sources) != 0 {
-		t.Fatal("mapping learned from a wrong-port or tampered echo")
-	}
+	require.Empty(t, n.relay.sources, "mapping learned from a wrong-port or tampered echo")
 	n.relay.receive(n.clients[1].id, echo, from, at(1.2))
-	if n.relay.sources[pendingKey{n.clients[1].id, from}] != n.clients[0].id {
-		t.Fatal("valid echo not learned")
-	}
-	if out := n.relay.receive(n.clients[1].id, echo, from, at(1.3)); out != nil {
-		t.Fatal("replayed echo forwarded")
-	}
+	require.Equal(t, n.clients[0].id, n.relay.sources[pendingKey{n.clients[1].id, from}], "valid echo not learned")
+	require.Nil(t, n.relay.receive(n.clients[1].id, echo, from, at(1.3)), "replayed echo forwarded")
 }
 
 func TestRelayExpiryClosesSocketsAndState(t *testing.T) {
@@ -255,33 +240,26 @@ func TestRelayExpiryClosesSocketsAndState(t *testing.T) {
 	n.pump(n.send(0, 1, payload, at(1)), at(1.1), true)
 	n.router.Tick(at(1000))
 	r := n.relay
-	if len(r.clients)+len(r.controls)+len(r.virtuals)+len(r.mappings)+len(r.sources)+len(r.probes)+len(r.pending)+len(r.flows) != 0 {
-		t.Fatal("state left after expiry")
-	}
+	require.Zero(t, len(r.clients)+len(r.controls)+len(r.virtuals)+len(r.mappings)+len(r.sources)+len(r.probes)+len(r.pending)+len(r.flows), "state left after expiry")
 	slices.Sort(n.closed)
-	if !slices.Equal(n.closed, []int{1, 2, 3}) {
-		t.Fatalf("closed %v", n.closed)
-	}
+	require.Equal(t, []int{1, 2, 3}, n.closed, "closed %v", n.closed)
 }
 
 func TestRelayBounds(t *testing.T) {
 	n := newNetwork(t, Relay, three("EDM"), false)
 	stranger := netip.MustParseAddr("203.0.113.99")
-	if n.relay.receive(2, make([]byte, 2049), netip.AddrPortFrom(stranger, 3000), at(1)) != nil {
-		t.Fatal("oversized datagram accepted")
-	}
+	require.Nil(t, n.relay.receive(2, make([]byte, 2049), netip.AddrPortFrom(stranger, 3000), at(1)), "oversized datagram accepted")
 	for port := 1000; port < 1200; port++ {
 		n.relay.receive(2, payload, netip.AddrPortFrom(stranger, uint16(port)), at(float64(port-1000)/10))
 	}
-	if len(n.relay.pending) > maxPending || len(n.relay.probes) > n.relay.max*4 {
-		t.Fatalf("pending %d probes %d", len(n.relay.pending), len(n.relay.probes))
-	}
+	require.LessOrEqual(t, len(n.relay.pending), maxPending, "pending %d probes %d", len(n.relay.pending), len(n.relay.probes))
+	require.LessOrEqual(t, len(n.relay.probes), n.relay.max*4, "pending %d probes %d", len(n.relay.pending), len(n.relay.probes))
 	for range 100 {
 		n.relay.receive(2, payload, netip.AddrPortFrom(stranger, 1000), at(30))
 	}
-	if p := n.relay.pending[pendingKey{2, netip.AddrPortFrom(stranger, 1000)}]; p == nil || len(p.packets) != maxBuffered {
-		t.Fatal("buffer not capped")
-	}
+	p := n.relay.pending[pendingKey{2, netip.AddrPortFrom(stranger, 1000)}]
+	require.NotNil(t, p, "buffer not capped")
+	require.Len(t, p.packets, maxBuffered, "buffer not capped")
 }
 
 func TestRelaySignedIntroductionPreserved(t *testing.T) {
@@ -289,14 +267,13 @@ func TestRelaySignedIntroductionPreserved(t *testing.T) {
 	a, b := n.clients[0], n.clients[1]
 	raw := traversalPacket(introRequest, 123, a.virtual, b.virtual, [10]byte([]byte("0123456789")))
 	out := n.router.Route(raw, a.control, primary, at(1))
-	if last := out[len(out)-1]; !bytes.Equal(last.Payload, forwardIntro(raw)) || last.To != b.control {
-		t.Fatalf("introduction %+v", last)
-	}
+	last := out[len(out)-1]
+	require.Equal(t, forwardIntro(raw), last.Payload, "introduction %+v", last)
+	require.Equal(t, b.control, last.To, "introduction %+v", last)
 	n.pump(out, at(1.1), true)
 	want := append([]byte{introReply}, raw[1:]...)
-	if !slices.ContainsFunc(n.received[0], func(d delivery) bool { return d.from == b.virtual && bytes.Equal(d.data, want) }) {
-		t.Fatal("native 0x0c did not return through the relay")
-	}
+	require.True(t, slices.ContainsFunc(n.received[0], func(d delivery) bool { return d.from == b.virtual && bytes.Equal(d.data, want) }),
+		"native 0x0c did not return through the relay")
 }
 
 func TestRelayTitleTransformAfterMappingProof(t *testing.T) {
@@ -305,16 +282,15 @@ func TestRelayTitleTransformAfterMappingProof(t *testing.T) {
 	n.relay.rewrite = func(sender, destination int, source, virtual, target, targetVirtual netip.AddrPort,
 		packet []byte, now time.Time) []byte {
 		calls++
-		if source != n.clients[0].control || virtual != n.clients[0].virtual ||
-			target != n.clients[1].control || targetVirtual != n.clients[1].virtual {
-			t.Fatal("transform did not receive the proved pair's endpoints")
-		}
+		require.Equal(t, n.clients[0].control, source, "transform did not receive the proved pair's endpoints")
+		require.Equal(t, n.clients[0].virtual, virtual, "transform did not receive the proved pair's endpoints")
+		require.Equal(t, n.clients[1].control, target, "transform did not receive the proved pair's endpoints")
+		require.Equal(t, n.clients[1].virtual, targetVirtual, "transform did not receive the proved pair's endpoints")
 		return append(bytes.Clone(packet), 'x')
 	}
 	n.pump(n.send(0, 1, payload, at(1)), at(1.1), true)
-	if calls != 1 || !bytes.Equal(n.last(1).data, append(bytes.Clone(payload), 'x')) {
-		t.Fatalf("transform calls %d or transformed packet not delivered", calls)
-	}
+	require.Equal(t, 1, calls, "transform calls %d or transformed packet not delivered", calls)
+	require.Equal(t, append(bytes.Clone(payload), 'x'), n.last(1).data, "transform calls %d or transformed packet not delivered", calls)
 }
 
 func TestRelaySourceMappingCanChange(t *testing.T) {
@@ -325,12 +301,11 @@ func TestRelaySourceMappingCanChange(t *testing.T) {
 	n.nats[0][b.virtual] = netip.AddrPortFrom(old.Addr(), old.Port()+500)
 	rebound := append(slices.Clone(payload), "rebound"...)
 	n.pump(n.send(0, 1, rebound, at(2)), at(2), true)
-	if got := n.last(1); got.from != a.virtual || !bytes.Equal(got.data, rebound) {
-		t.Fatalf("%+v", got)
-	}
-	if _, ok := n.relay.sources[pendingKey{b.id, old}]; ok {
-		t.Fatal("stale source kept")
-	}
+	got := n.last(1)
+	require.Equal(t, a.virtual, got.from, "%+v", got)
+	require.Equal(t, rebound, got.data, "%+v", got)
+	_, ok := n.relay.sources[pendingKey{b.id, old}]
+	require.False(t, ok, "stale source kept")
 }
 
 // --- adaptive mode ------------------------------------------------------------
@@ -339,35 +314,27 @@ func TestAdaptiveDiscoveryKeepsRealEndpoints(t *testing.T) {
 	n := newNetwork(t, Adaptive, three("EDM"), false)
 	for _, c := range n.clients {
 		out := n.router.Route(unhex("1e000100"), c.control, primary, at(1))
-		if unpackAddr(out[0].Payload[4:10]) != c.control {
-			t.Fatal("adaptive advertised a virtual endpoint")
-		}
+		require.Equal(t, c.control, unpackAddr(out[0].Payload[4:10]), "adaptive advertised a virtual endpoint")
 		for _, flags := range []string{"00", "02"} {
 			out := n.router.Route(unhex("14000100"+flags+"000000"), c.control, primary, at(1))
-			if len(out) != 1 || out[0].From != primary || unpackAddr(out[0].Payload[4:10]) != c.control ||
-				unpackAddr(out[0].Payload[12:18]) != n.primary {
-				t.Fatalf("flags %s: %+v", flags, out)
-			}
+			require.Len(t, out, 1, "flags %s: %+v", flags, out)
+			require.Equal(t, primary, out[0].From, "flags %s: %+v", flags, out)
+			require.Equal(t, c.control, unpackAddr(out[0].Payload[4:10]), "flags %s: %+v", flags, out)
+			require.Equal(t, n.primary, unpackAddr(out[0].Payload[12:18]), "flags %s: %+v", flags, out)
 		}
-		if n.router.Route(unhex("1400010003000000"), c.control, primary, at(1)) != nil {
-			t.Fatal("test 2 answered")
-		}
+		require.Nil(t, n.router.Route(unhex("1400010003000000"), c.control, primary, at(1)), "test 2 answered")
 	}
 }
 
 func TestAdaptiveDirectPairNeedsNoRelay(t *testing.T) {
 	n := newNetwork(t, Adaptive, three("EIM"), false)
 	n.pump(n.introduction(0, 1, t0), at(0.1), true)
-	if n.resolved[[2]int{0, 1}] != n.clients[1].control {
-		t.Fatalf("resolved %v", n.resolved)
-	}
+	require.Equal(t, n.clients[1].control, n.resolved[[2]int{0, 1}], "resolved %v", n.resolved)
 	n.pump(n.router.Tick(at(1.5)), at(1.5), true)
-	if len(n.relay.flows) != 0 || len(n.router.adaptive.offered) != 0 {
-		t.Fatal("relay used for a directly reachable pair")
-	}
-	if n.send(0, 1, payload, at(2)) != nil || len(n.relay.pending) != 0 {
-		t.Fatal("relay forwarded for a pair that was never offered")
-	}
+	require.Empty(t, n.relay.flows, "relay used for a directly reachable pair")
+	require.Empty(t, n.router.adaptive.offered, "relay used for a directly reachable pair")
+	require.Nil(t, n.send(0, 1, payload, at(2)), "relay forwarded for a pair that was never offered")
+	require.Empty(t, n.relay.pending, "relay forwarded for a pair that was never offered")
 }
 
 func TestAdaptiveStrictNATsUseOfferedRelays(t *testing.T) {
@@ -377,31 +344,24 @@ func TestAdaptiveStrictNATsUseOfferedRelays(t *testing.T) {
 			for _, p := range [][2]int{{0, 1}, {0, 2}} {
 				a, b := p[0], p[1]
 				n.pump(n.introduction(a, b, t0), at(0.1), true)
-				if _, ok := n.resolved[p]; ok {
-					t.Fatalf("%v: direct path resolved through strict NAT", modes)
-				}
+				_, ok := n.resolved[p]
+				require.False(t, ok, "%v: direct path resolved through strict NAT", modes)
 				n.pump(n.introduction(a, b, at(1.1)), at(1.2), true)
-				if n.resolved[p] != n.clients[b].virtual {
-					t.Fatalf("%v pooled=%v %v: resolved %v", modes, pooled, p, n.resolved[p])
-				}
+				require.Equal(t, n.clients[b].virtual, n.resolved[p], "%v pooled=%v %v: resolved %v", modes, pooled, p, n.resolved[p])
 				n.pump(n.send(a, b, payload, at(1.3)), at(1.4), true)
-				if got := n.last(b); got.from != n.clients[a].virtual || !bytes.Equal(got.data, payload) {
-					t.Fatalf("%v: data %+v", p, got)
-				}
+				got := n.last(b)
+				require.Equal(t, n.clients[a].virtual, got.from, "%v: data %+v", p, got)
+				require.Equal(t, payload, got.data, "%v: data %+v", p, got)
 				answer := append(slices.Clone(payload), "answer"...)
 				n.pump(n.send(b, a, answer, at(1.5)), at(1.6), true)
-				if got := n.last(a); got.from != n.clients[b].virtual || !bytes.Equal(got.data, answer) {
-					t.Fatalf("%v: answer %+v", p, got)
-				}
+				got = n.last(a)
+				require.Equal(t, n.clients[b].virtual, got.from, "%v: answer %+v", p, got)
+				require.Equal(t, answer, got.data, "%v: answer %+v", p, got)
 			}
-			if len(n.relay.flows) != 2 {
-				t.Fatalf("%d flows", len(n.relay.flows))
-			}
+			require.Len(t, n.relay.flows, 2, "%d flows", len(n.relay.flows))
 			// Proved mappings alone are not enough: 1 and 2 were never offered.
 			n.pump(n.relay.preparePair(2, 3, at(2), false), at(2.1), true)
-			if n.send(1, 2, payload, at(2.2)) != nil {
-				t.Fatal("unoffered pair relayed")
-			}
+			require.Nil(t, n.send(1, 2, payload, at(2.2)), "unoffered pair relayed")
 		}
 	}
 }
@@ -413,9 +373,9 @@ func TestAdaptiveAttemptCapacityKeepsDirectIntroductions(t *testing.T) {
 	n := newNetwork(t, Adaptive, three("EDM"), false)
 	n.introduction(0, 1, t0)
 	out := n.introduction(0, 2, t0)
-	if len(n.router.adaptive.attempts) != 1 || len(out) != 1 || out[0].Reason != "adaptive-direct-introduction" {
-		t.Fatalf("%+v", out)
-	}
+	require.Len(t, n.router.adaptive.attempts, 1, "%+v", out)
+	require.Len(t, out, 1, "%+v", out)
+	require.Equal(t, "adaptive-direct-introduction", out[0].Reason, "%+v", out)
 }
 
 func TestAdaptiveEarlyDuplicatesDoNotOffer(t *testing.T) {
@@ -423,27 +383,19 @@ func TestAdaptiveEarlyDuplicatesDoNotOffer(t *testing.T) {
 	n.pump(n.introduction(0, 1, at(0)), at(0.1), true)
 	n.pump(n.introduction(0, 1, at(0.2)), at(0.3), true)
 	n.pump(n.router.Tick(at(1.2)), at(1.2), true)
-	if len(n.router.adaptive.offered) != 0 {
-		t.Fatal("offered inside the direct window")
-	}
+	require.Empty(t, n.router.adaptive.offered, "offered inside the direct window")
 	n.router.Tick(at(6.1))
-	if len(n.router.adaptive.attempts) != 0 {
-		t.Fatal("attempt outlived its lifetime")
-	}
+	require.Empty(t, n.router.adaptive.attempts, "attempt outlived its lifetime")
 }
 
 func TestAdaptiveOfferWaitsForProofsThenRunsFromTick(t *testing.T) {
 	n := newNetwork(t, Adaptive, three("EDM"), false)
 	n.pump(n.introduction(0, 1, t0), at(0.1), false)
 	out := n.introduction(0, 1, at(1.1))
-	if slices.ContainsFunc(out, func(o Outbound) bool { return o.Reason == "adaptive-relay-resolution" }) {
-		t.Fatal("offered without proved mappings")
-	}
+	require.False(t, slices.ContainsFunc(out, func(o Outbound) bool { return o.Reason == "adaptive-relay-resolution" }), "offered without proved mappings")
 	n.pump(n.router.Tick(at(1.2)), at(1.3), true)
 	n.pump(n.router.Tick(at(1.4)), at(1.4), true)
-	if n.resolved[[2]int{0, 1}] != n.clients[1].virtual {
-		t.Fatalf("resolved %v", n.resolved)
-	}
+	require.Equal(t, n.clients[1].virtual, n.resolved[[2]int{0, 1}], "resolved %v", n.resolved)
 }
 
 func TestAdaptiveOfferPreservesSignedBytesAndIsRateLimited(t *testing.T) {
@@ -456,13 +408,10 @@ func TestAdaptiveOfferPreservesSignedBytesAndIsRateLimited(t *testing.T) {
 			offers = append(offers, o)
 		}
 	}
-	if len(offers) != 1 || !bytes.Equal(offers[0].Payload, n.waiting[[2]int{0, 1}]) ||
-		offers[0].From != (Listener{Relay: n.clients[1].id}) {
-		t.Fatalf("%+v", offers)
-	}
-	if slices.ContainsFunc(n.introduction(0, 1, at(1.2)), func(o Outbound) bool { return o.Reason == "adaptive-relay-resolution" }) {
-		t.Fatal("offer not rate limited")
-	}
+	require.Len(t, offers, 1, "%+v", offers)
+	require.Equal(t, n.waiting[[2]int{0, 1}], offers[0].Payload, "%+v", offers)
+	require.Equal(t, Listener{Relay: n.clients[1].id}, offers[0].From, "%+v", offers)
+	require.False(t, slices.ContainsFunc(n.introduction(0, 1, at(1.2)), func(o Outbound) bool { return o.Reason == "adaptive-relay-resolution" }), "offer not rate limited")
 }
 
 func TestAdaptiveLaterJoinGetsFreshDirectWindow(t *testing.T) {
@@ -470,15 +419,12 @@ func TestAdaptiveLaterJoinGetsFreshDirectWindow(t *testing.T) {
 	n.pump(n.introduction(0, 1, t0), at(0.1), true)
 	n.pump(n.introduction(0, 1, at(1.1)), at(1.2), true)
 	out := n.introduction(0, 1, at(7))
-	if slices.ContainsFunc(out, func(o Outbound) bool { return o.Reason == "adaptive-relay-resolution" }) {
-		t.Fatal("offered at once on a later join")
-	}
-	if a := n.router.adaptive.attempts[pair{1, 2}]; a == nil || a.requests != 1 {
-		t.Fatal("attempt not restarted")
-	}
-	if _, ok := n.relay.mapping(1, 2, at(7)); ok {
-		t.Fatal("stale mapping reused")
-	}
+	require.False(t, slices.ContainsFunc(out, func(o Outbound) bool { return o.Reason == "adaptive-relay-resolution" }), "offered at once on a later join")
+	a := n.router.adaptive.attempts[pair{1, 2}]
+	require.NotNil(t, a, "attempt not restarted")
+	require.EqualValues(t, 1, a.requests, "attempt not restarted")
+	_, ok := n.relay.mapping(1, 2, at(7))
+	require.False(t, ok, "stale mapping reused")
 }
 
 func TestAdaptiveOfferExpiresWithIdleFlow(t *testing.T) {
@@ -487,15 +433,11 @@ func TestAdaptiveOfferExpiresWithIdleFlow(t *testing.T) {
 	n.pump(n.introduction(0, 1, at(1.1)), at(1.2), true)
 	n.router.Tick(at(7))
 	n.pump(n.send(0, 1, payload, at(100)), at(100), true)
-	if !n.router.adaptive.allows(1, 2, at(181)) {
-		t.Fatal("authorisation did not follow flow activity")
-	}
+	require.True(t, n.router.adaptive.allows(1, 2, at(181)), "authorisation did not follow flow activity")
 	n.router.Route(unhex("1e000100"), n.clients[0].control, primary, at(181))
 	n.router.Route(unhex("1e000100"), n.clients[1].control, primary, at(181))
 	n.router.Tick(at(281))
-	if len(n.router.adaptive.offered) != 0 {
-		t.Fatal("idle pair still authorised")
-	}
+	require.Empty(t, n.router.adaptive.offered, "idle pair still authorised")
 }
 
 func TestAdaptiveBlocksBadIntroductions(t *testing.T) {
@@ -507,11 +449,7 @@ func TestAdaptiveBlocksBadIntroductions(t *testing.T) {
 		{a.control, a.control, a.control},                                    // self
 		{a.control, netip.MustParseAddrPort("203.0.113.99:3074"), a.control}, // unregistered
 	} {
-		if n.router.Route(traversalPacket(introRequest, 1, c.src, c.dst, auth), c.from, primary, at(1)) != nil {
-			t.Errorf("%+v forwarded", c)
-		}
+		assert.Nil(t, n.router.Route(traversalPacket(introRequest, 1, c.src, c.dst, auth), c.from, primary, at(1)), "%+v forwarded", c)
 	}
-	if n.router.Route(traversalPacket(introRequest, 1, a.control, b.control, auth), a.control, primary, at(181)) != nil {
-		t.Error("expired registration forwarded")
-	}
+	assert.Nil(t, n.router.Route(traversalPacket(introRequest, 1, a.control, b.control, auth), a.control, primary, at(181)), "expired registration forwarded")
 }

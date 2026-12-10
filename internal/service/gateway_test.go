@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
 	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
@@ -43,12 +45,8 @@ func TestTaskTimingCorrelatesTheWrittenReplyAndQueueDelay(t *testing.T) {
 		body = append(body, payload...)
 		body = append(body, make([]byte, (8-len(body)%8)%8)...)
 		ciphertext, err := dwcrypto.Encrypt(c.sess.Key, dwcrypto.SeedIV(123), body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := c.handle(context.Background(), frame.Frame{Encrypted: true, Seed: 123, Payload: ciphertext}); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
+		require.NoError(t, c.handle(context.Background(), frame.Frame{Encrypted: true, Seed: 123, Payload: ciphertext}))
 	}
 	// Delay the writer to create a real outbound queue wait, independent of the
 	// profile task itself. The trace must distinguish these two durations.
@@ -65,15 +63,13 @@ func TestTaskTimingCorrelatesTheWrittenReplyAndQueueDelay(t *testing.T) {
 	r := bufio.NewReader(client)
 	for seq := range 2 {
 		reply, err := frame.Read(r)
-		if err != nil || reply.Type != msgTaskReply {
-			t.Fatalf("reply: %v", err)
-		}
+		require.NoError(t, err, "reply: %v", err)
+		require.EqualValues(t, msgTaskReply, reply.Type, "reply: %v", err)
 		payload, _ := bitbuf.NewReader(reply.Payload)
 		slot, _ := payload.U8()
 		gotSeq, _ := payload.U8()
-		if slot != 4 || gotSeq != uint8(seq) {
-			t.Fatal("diagnostics changed reply correlation")
-		}
+		require.EqualValues(t, 4, slot, "diagnostics changed reply correlation")
+		require.Equal(t, uint8(seq), gotSeq, "diagnostics changed reply correlation")
 	}
 	seen := map[float64]bool{}
 	for len(seen) < 2 {
@@ -82,13 +78,15 @@ func TestTaskTimingCorrelatesTheWrittenReplyAndQueueDelay(t *testing.T) {
 			if record["msg"] != "gateway frame sent" {
 				continue
 			}
-			if record["service"] != float64(uint8(8)) || record["task"] != float64(uint8(3)) ||
-				record["slot"] != float64(4) || record["queue_ms"].(float64) < 5 || record["write_ms"].(float64) < 0 {
-				t.Fatalf("missing correlation or queue/write timing: %v", record)
-			}
+			msg := []any{"missing correlation or queue/write timing: %v", record}
+			require.Equal(t, float64(uint8(8)), record["service"], msg...)
+			require.Equal(t, float64(uint8(3)), record["task"], msg...)
+			require.Equal(t, float64(4), record["slot"], msg...)
+			require.GreaterOrEqual(t, record["queue_ms"].(float64), float64(5), msg...)
+			require.GreaterOrEqual(t, record["write_ms"].(float64), float64(0), msg...)
 			seen[record["seq"].(float64)] = true
 		case <-time.After(time.Second):
-			t.Fatal("missing written-reply trace")
+			require.FailNow(t, "missing written-reply trace")
 		}
 	}
 }

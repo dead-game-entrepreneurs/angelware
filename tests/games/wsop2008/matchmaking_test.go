@@ -1,9 +1,12 @@
-package wsop2008
+package wsop2008_test
 
 import (
 	"bytes"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
+	"github.com/princebyyourlogic/angelware/internal/games/wsop2008"
 	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
 	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
 	"github.com/princebyyourlogic/angelware/internal/service/auth"
@@ -20,9 +23,7 @@ func room() []bitbuf.Field {
 	return append(f, bitbuf.Bytes(bitbuf.String, []byte("table")), bitbuf.Int(bitbuf.I32, 0), bitbuf.Int(bitbuf.I32, 1))
 }
 func TestValidateRetailLayoutAndBounds(t *testing.T) {
-	if err := ValidateSession(room()); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, wsop2008.ValidateSession(room()))
 	for name, change := range map[string]func([]bitbuf.Field) []bitbuf.Field{
 		"truncated":      func(f []bitbuf.Field) []bitbuf.Field { return f[:22] },
 		"too many seats": func(f []bitbuf.Field) []bitbuf.Field { f[3].Int = 256; return f },
@@ -32,9 +33,7 @@ func TestValidateRetailLayoutAndBounds(t *testing.T) {
 		"embedded nul":   func(f []bitbuf.Field) []bitbuf.Field { f[20].Bytes = []byte("x\x00y"); return f },
 	} {
 		t.Run(name, func(t *testing.T) {
-			if ValidateSession(change(room())) == nil {
-				t.Fatal("accepted malformed room")
-			}
+			require.Error(t, wsop2008.ValidateSession(change(room())), "accepted malformed room")
 		})
 	}
 }
@@ -48,19 +47,14 @@ func TestBrowseExcludesFullPrivateAndMalformedRooms(t *testing.T) {
 	bad[20].Type = bitbuf.Blob
 	rooms := []matchmaking.Candidate{{Info: public, Order: 2}, {Info: full, Order: 3}, {Info: private, Order: 4}, {Info: bad, Order: 5}, {Info: room(), Order: 1}}
 	query := []bitbuf.Field{bitbuf.Int(bitbuf.I32, 2), bitbuf.Int(bitbuf.I32, 1), bitbuf.Int(bitbuf.I32, 0), bitbuf.Int(bitbuf.I32, 0)}
-	got := Search(query, rooms)
-	if len(got) != 1 || got[0].Order != 1 {
-		t.Fatal("visibility/order/limit incorrect")
-	}
+	got := wsop2008.Search(query, rooms)
+	require.Len(t, got, 1, "visibility/order/limit incorrect")
+	require.EqualValues(t, 1, got[0].Order, "visibility/order/limit incorrect")
 	query[0].Int = 99
-	if len(Search(query, rooms)) != 0 {
-		t.Fatal("accepted unknown query")
-	}
+	require.Empty(t, wsop2008.Search(query, rooms), "accepted unknown query")
 }
 func TestAccountIDMatchesSDKLowercaseASCII(t *testing.T) {
-	if auth.FoldedNameID([]byte("PokerUser")) != dwcrypto.UserID([]byte("pokeruser")) {
-		t.Fatal("wrong account identity")
-	}
+	require.Equal(t, dwcrypto.UserID([]byte("pokeruser")), auth.FoldedNameID([]byte("PokerUser")), "wrong account identity")
 }
 
 func TestRetailUnfilteredNineFieldQuery(t *testing.T) {
@@ -78,15 +72,13 @@ func TestRetailUnfilteredNineFieldQuery(t *testing.T) {
 	private[5].Int = 8
 	incompatible[22].Int = 0
 	rooms := []matchmaking.Candidate{{Info: full}, {Info: private}, {Info: incompatible}, {Info: open, Order: 2}, {Info: room(), Order: 1}}
-	got := Search(q, rooms)
-	if len(got) != 2 || got[0].Order != 1 || got[1].Order != 2 {
-		t.Fatal("retail unfiltered query missed public compatible rooms")
-	}
+	got := wsop2008.Search(q, rooms)
+	require.Len(t, got, 2, "retail unfiltered query missed public compatible rooms")
+	require.EqualValues(t, 1, got[0].Order, "retail unfiltered query missed public compatible rooms")
+	require.EqualValues(t, 2, got[1].Order, "retail unfiltered query missed public compatible rooms")
 	for i := 2; i < 8; i++ {
 		restricted := append([]bitbuf.Field(nil), q...)
 		restricted[i].Int = 0
-		if len(Search(restricted, rooms)) != 0 {
-			t.Fatalf("silently broadened unsupported filter %d", i)
-		}
+		require.Empty(t, wsop2008.Search(restricted, rooms), "silently broadened unsupported filter %d", i)
 	}
 }
