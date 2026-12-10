@@ -67,11 +67,12 @@ func (r *Runtime) Register(id uint8, h Handler) {
 	r.handlers[id] = h
 }
 
-// Services lists the registered lobby service numbers in order.
-func (r *Runtime) Services() []uint8 {
-	ids := make([]uint8, 0, len(r.handlers))
+// Services lists the registered lobby service numbers in order (as ints, so
+// JSON logs show numbers rather than base64 bytes).
+func (r *Runtime) Services() []int {
+	ids := make([]int, 0, len(r.handlers))
 	for id := range r.handlers {
-		ids = append(ids, id)
+		ids = append(ids, int(id))
 	}
 	slices.Sort(ids)
 	return ids
