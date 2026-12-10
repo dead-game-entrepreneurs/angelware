@@ -22,7 +22,9 @@ A client derives its user id from the typed name: `Tiger(name)[:8]`, or for
 WSOP 2008 of the name with ASCII letters lowercased (`FoldedNameID`). The id a
 login sends is looked up in the shared `account_logins` table, so either id
 signs in to the one account, and the session and ticket carry the account's
-own id. `LoginIDs(name)` lists every id a supported title derives; new
+own id. The exception is an older account whose other-title id another account
+already held when ids were backfilled ("BOB" when "Bob" is older): it keeps
+signing in only with its own id, in the titles that derive it. `LoginIDs(name)` lists every id a supported title derives; new
 accounts register all of them and the server backfills them for older accounts
 at startup (see [shared accounts](../architecture.md#shared-accounts)).
 

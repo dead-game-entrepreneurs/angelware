@@ -42,7 +42,8 @@ INSERT INTO blocks (user_id, blocked_id, level)
 DROP TABLE game_blocks;
 
 -- One pending request per pair: the earliest. Requests both ways are consent
--- both ways, so they become a friendship, as a crossed proposal does live.
+-- both ways, so they become a friendship, as a crossed proposal does live,
+-- unless either player blocked the other in any title.
 ALTER TABLE friend_requests RENAME TO game_friend_requests;
 CREATE TABLE friend_requests (
  from_id bigint NOT NULL,
@@ -59,6 +60,7 @@ CREATE INDEX friend_requests_to ON friend_requests (to_id);
 INSERT INTO friends (user_id, friend_id)
  SELECT r.from_id, r.to_id FROM friend_requests r
  JOIN friend_requests back ON back.from_id = r.to_id AND back.to_id = r.from_id
+ WHERE NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id, b.blocked_id) IN ((r.from_id, r.to_id), (r.to_id, r.from_id)))
  ON CONFLICT DO NOTHING;
 DELETE FROM friend_requests r
  WHERE EXISTS (SELECT 1 FROM friends f WHERE f.user_id = r.from_id AND f.friend_id = r.to_id)

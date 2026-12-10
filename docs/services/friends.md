@@ -20,9 +20,11 @@ shared by every title, as accounts are.
 A user id a client sends is resolved through the account's login ids, so a
 title that hashes names differently still reaches the same player.
 
-Presence: when a player's first connection to any title opens, their online
-friends get an online push (type 9) in whatever title they are in; when the
-last one closes, an offline push (10). When a player's last connection to a
+Presence: the friend list reports a friend online if they are connected to any
+title. When a player's first connection to any title opens, their online
+friends get an online push (type 9) in whatever title they are in, and when the
+last one closes, an offline push (10), if that title can push them: Stacked
+only polls and has no presence messages, and presence is never stored. When a player's last connection to a
 title closes, their pending invitations in that title are withdrawn.
 
 ## Options

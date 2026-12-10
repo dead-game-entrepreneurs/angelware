@@ -196,3 +196,21 @@ func TestSharedNotificationsReachOnlyTitlesThatDecodeThem(t *testing.T) {
 	require.EqualValues(t, 1, msgs[0][0].Int, "WWE fetch: %v", msgs)
 	require.EqualValues(t, 8, msgs[1][0].Int, "WWE fetch: %v", msgs)
 }
+
+// A WWE client asks for its own row by the id it derives from the typed name;
+// for an account made in WSOP that is a login id, not the account's own id.
+func TestStatsAnswerALoginIDWithTheAccountsRows(t *testing.T) {
+	s, _ := titletest.MultiTCP(t)
+	_, code := titletest.Status(t, titletest.DialMMP3(t, s).Exchange(titletest.MMP3Signup("PokerFace", "pw")))
+	require.EqualValues(t, 700, code, "WSOP signup failed")
+	wwe := titletest.LoginGatewayFor(t, s, svr2007.TitleID, "PokerFace", "pw")
+	board := bitbuf.Int(bitbuf.I32, 3)
+	wwe.Task(4, 1, 1, u8(0), u8(0), board, u64(0), bitbuf.Int(bitbuf.I64, 9), bitbuf.Int(bitbuf.I32, 7))
+	r := wwe.Task(4, 2, 3, u8(0), board, u64(dwcrypto.UserID([]byte("PokerFace"))))
+	n, _ := r.U32()
+	require.EqualValues(t, 1, n, "row read by the WWE login id")
+	wwe.Task(4, 3, 2, u8(0), board, u64(dwcrypto.UserID([]byte("PokerFace"))))
+	r = wwe.Task(4, 4, 3, u8(0), board, u64(auth.FoldedNameID([]byte("PokerFace"))))
+	n, _ = r.U32()
+	require.Zero(t, n, "delete by the login id removed the account's row")
+}

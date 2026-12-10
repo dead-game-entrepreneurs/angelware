@@ -203,21 +203,23 @@ func TestSharedSocialMigrationUnionsTitles(t *testing.T) {
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `
  INSERT INTO accounts (user_id, name, password_tiger) VALUES
-  (1,'one','\x01'), (2,'two','\x02'), (3,'three','\x03'), (4,'four','\x04'), (5,'five','\x05'), (6,'six','\x06');
+  (1,'one','\x01'), (2,'two','\x02'), (3,'three','\x03'), (4,'four','\x04'), (5,'five','\x05'), (6,'six','\x06'),
+  (7,'seven','\x07'), (8,'eight','\x08');
  INSERT INTO friends (game_id, user_id, friend_id, created_at) VALUES
   ('svr2007',1,2,'2026-01-02'), ('svr2007',2,1,'2026-01-02'),
   ('stacked',1,2,'2026-01-01'), ('stacked',2,1,'2026-01-01'),
   ('wsop2008',1,3,'2026-01-03'), ('wsop2008',3,1,'2026-01-03'),
   ('outrun2006',4,5,'2026-01-03');
  INSERT INTO blocks (game_id, user_id, blocked_id, level) VALUES
-  ('svr2007',1,6,1), ('stacked',1,6,3), ('wsop2008',4,6,2);
+  ('svr2007',1,6,1), ('stacked',1,6,3), ('wsop2008',4,6,2), ('wsop2008',7,8,1);
  INSERT INTO friend_requests (game_id, from_id, to_id, data, created_at) VALUES
   ('svr2007',5,1,'\x0a','2026-01-02'), ('stacked',5,1,'\x0b','2026-01-01'),
   ('svr2007',4,6,NULL,'2026-01-01'),
   ('svr2007',5,6,NULL,'2026-01-01'), ('wsop2008',6,5,NULL,'2026-01-02'),
   ('stacked',2,3,NULL,'2026-01-01'), ('svr2007',3,2,NULL,'2026-01-01'),
   ('stacked',1,3,NULL,'2026-01-01'),
-  ('svr2007',6,1,NULL,'2026-01-01');
+  ('svr2007',6,1,NULL,'2026-01-01'),
+  ('svr2007',7,8,NULL,'2026-01-01'), ('stacked',8,7,NULL,'2026-01-01');
  INSERT INTO mailbox (game_id, to_id, type, from_id, from_name) VALUES
   ('svr2007',2,1,3,'three'), ('stacked',6,1,5,'five'),
   ('wsop2008',2,2,1,'one'), ('wsop2008',2,6,1,'one'), ('svr2007',2,5,1,'one'),
@@ -228,10 +230,10 @@ func TestSharedSocialMigrationUnionsTitles(t *testing.T) {
 
 	assert.Equal(t, [][]int64{{1, 2}, {1, 3}, {2, 1}, {2, 3}, {3, 1}, {3, 2}, {4, 5}, {5, 4}, {5, 6}, {6, 5}},
 		rows(t, pool, `SELECT user_id, friend_id FROM friends ORDER BY 1, 2`),
-		"friendships union across titles in both directions; crossed requests (2-3, 5-6) become friendships")
-	assert.Equal(t, [][]int64{{1, 6, 3}, {4, 6, 2}}, rows(t, pool, `SELECT user_id, blocked_id, level FROM blocks ORDER BY 1, 2`),
+		"friendships union across titles in both directions; crossed requests (2-3, 5-6) become friendships, but not across a block (7-8)")
+	assert.Equal(t, [][]int64{{1, 6, 3}, {4, 6, 2}, {7, 8, 1}}, rows(t, pool, `SELECT user_id, blocked_id, level FROM blocks ORDER BY 1, 2`),
 		"a block applies everywhere at its strongest level")
-	assert.Equal(t, [][]int64{{4, 6}, {5, 1}}, rows(t, pool, `SELECT from_id, to_id FROM friend_requests ORDER BY 1, 2`),
+	assert.Equal(t, [][]int64{{4, 6}, {5, 1}, {7, 8}}, rows(t, pool, `SELECT from_id, to_id FROM friend_requests ORDER BY 1, 2`),
 		"requests between friends or to a blocker are dropped; duplicates collapse")
 	var data []byte
 	require.NoError(t, pool.QueryRow(ctx, `SELECT data FROM friend_requests WHERE from_id = 5 AND to_id = 1`).Scan(&data))
@@ -239,7 +241,7 @@ func TestSharedSocialMigrationUnionsTitles(t *testing.T) {
 	assert.Equal(t, [][]int64{{1, 2, 2, 1}, {0, 2, 6, 1}, {0, 2, 5, 1}, {1, 1, 8, 2}, {1, 1, 1, 5}},
 		rows(t, pool, `SELECT game_id IS NULL, to_id, type, from_id FROM mailbox ORDER BY id`),
 		"friend notifications become shared, one per pending request; invites keep their title")
-	assert.Equal(t, [][]int64{{1, 1, 0}, {2, 2, 0}, {3, 3, 0}, {4, 4, 0}, {5, 5, 0}, {6, 6, 0}},
+	assert.Equal(t, [][]int64{{1, 1, 0}, {2, 2, 0}, {3, 3, 0}, {4, 4, 0}, {5, 5, 0}, {6, 6, 0}, {7, 7, 0}, {8, 8, 0}},
 		rows(t, pool, `SELECT l.login_id, l.user_id, a.logins_version FROM account_logins l JOIN accounts a USING (user_id) ORDER BY 1`),
 		"every account signs in with its own id; aliases wait for the startup backfill")
 }

@@ -44,8 +44,11 @@ populated database, these queries on the backup's restored copy show how many pl
 ```sql
 SELECT count(*) FROM accounts WHERE name <> lower(name);              -- gain the other titles' login id
 SELECT lower(name), count(*) FROM accounts GROUP BY 1 HAVING count(*) > 1;  -- names that differ only in case
-SELECT count(*) FROM (SELECT DISTINCT user_id, friend_id FROM friends) f; -- friendship rows after the union
+SELECT count(*) FROM (SELECT DISTINCT user_id, friend_id FROM friends) f; -- existing distinct friendship rows
 ```
+
+The last count omits reverse rows the union adds and friendships made from
+requests sent both ways.
 
 The upgrade does not import a development database or test accounts.
 

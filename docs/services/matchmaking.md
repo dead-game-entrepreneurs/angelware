@@ -21,7 +21,7 @@ searchers unchanged except for the id and key the server assigned.
 | Field | Default | Purpose |
 | --- | --- | --- |
 | `Validate` | accept | reject a malformed title-specific info |
-| `Search` | every room | the title's query policy over candidate rooms |
+| `Search` | none: no rooms are returned | the title's query policy over candidate rooms; every title that lists rooms must set it |
 | `EncodeReply` | `service.ListReply` | SDKs with another list envelope (Stacked) |
 | `AddressSize` | 25 | serialized host address length (Stacked: 33) |
 | `MaxResults` | 20 | search result cap |

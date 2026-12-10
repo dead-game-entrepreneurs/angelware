@@ -43,9 +43,11 @@ branch; they are not required production DNS overrides.
 | Matchmaking fields | Common seven + 13 i32 + name + 2 i32 | Game-specific subclasses |
 
 Because WSOP hashes the lowercased name, a mixed-case account made in another
-title derives a different id here. Every account answers to both ids
+title derives a different id here. Accounts answer to both ids
 (`account_logins`, see [shared accounts](../../architecture.md#shared-accounts)),
-and the ticket carries the account's own id. That a retail WSOP client accepts a
+and the ticket carries the account's own id. The exception is an older account
+whose lowercased id another, older account already held when ids were
+backfilled; it cannot sign in here under that spelling. That a retail WSOP client accepts a
 ticket whose id differs from the one it sent is still a candidate: test it with
 a mixed-case account created in WWE before relying on it.
 

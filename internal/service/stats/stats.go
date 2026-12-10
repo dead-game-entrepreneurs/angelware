@@ -86,6 +86,17 @@ func readStats(ctx context.Context, c *service.Conn, t service.Task, options Opt
 	q.Limit = min(max(q.Limit, 0), statsMaxRows)
 	board := q.Board
 	st := c.Store()
+	if q.User, err = service.ResolveUser(ctx, st, q.User); err == nil {
+		for i, u := range q.Users {
+			if q.Users[i], err = service.ResolveUser(ctx, st, u); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		c.Log().Error("resolve stats user", "err", err)
+		return service.ErrorReply(t, 1)
+	}
 	var rows []storage.RankedRow
 	switch {
 	case q.Users != nil:
@@ -129,7 +140,12 @@ func deleteStats(ctx context.Context, c *service.Conn, t service.Task) []byte {
 		c.Log().Warn("stats delete did not parse", "err", err)
 		return service.Reply(t, nil)
 	}
-	board, user := int32(fields[1].Int), fields[2].Int
+	board := int32(fields[1].Int)
+	user, err := service.ResolveUser(ctx, c.Store(), fields[2].Int)
+	if err != nil {
+		c.Log().Error("resolve stats user", "err", err)
+		return service.Reply(t, nil)
+	}
 	if user != 0 && user != c.UserID() {
 		c.Log().Warn("stats delete for another player refused", "board", board)
 		return service.Reply(t, nil)

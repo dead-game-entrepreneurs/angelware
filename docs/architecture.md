@@ -155,7 +155,7 @@ accounts for one user id disagree, rather than choosing between them. Migration
 | Login ids | Each account signs in with its own id. At startup the server adds the other titles' ids for accounts not yet visited (`BackfillLogins`), oldest account first. An id another account already holds stays with it: an account's own id is never given away, and where two names fold to the same id ("Bob" and "BOB"), the older account gets it. The other keeps signing in exactly as before, in the titles that hash its name as typed. Nobody is renamed or merged. |
 | Friendships | Unioned across titles, in both directions. |
 | Blocks | Unioned; a pair blocked in several titles keeps the strongest level. |
-| Friend requests | One per pair, the earliest. Requests both ways become a friendship (as a crossed proposal does live). Requests between friends or to a player who blocked the sender are dropped. |
+| Friend requests | One per pair, the earliest. Requests both ways become a friendship (as a crossed proposal does live), unless either player blocked the other in any title. Requests between friends or to a player who blocked the sender are dropped. |
 | Mailbox | Friend notifications become shared, one per still-pending request. Invitations and their answers keep their title. |
 
 ## Identity and isolation

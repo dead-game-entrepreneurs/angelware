@@ -111,20 +111,22 @@ func New(rt *service.Runtime, mail Notifier, o Options) *Service {
 func (s *Service) closed(ctx context.Context, c *service.Conn) {
 	ctx = context.WithoutCancel(ctx)
 	me := c.UserID()
+	// Decide under the invitation lock, so a replacement connection's new
+	// invitation is never withdrawn by the old connection closing.
+	var invitees []uint64
+	s.mu.Lock()
 	if s.rt.Presence == nil || len(s.rt.Presence.In(s.rt, me)) == 0 {
-		var invitees []uint64
-		s.mu.Lock()
 		for key := range s.invites {
 			if key[0] == me {
 				delete(s.invites, key)
 				invitees = append(invitees, key[1])
 			}
 		}
-		s.mu.Unlock()
-		for _, to := range invitees {
-			if err := s.mail.Clear(ctx, to, me, mailbox.Invite); err != nil {
-				s.rt.Log.Error("clear disconnected host invitation", "err", err)
-			}
+	}
+	s.mu.Unlock()
+	for _, to := range invitees {
+		if err := s.mail.Clear(ctx, to, me, mailbox.Invite); err != nil {
+			s.rt.Log.Error("clear disconnected host invitation", "err", err)
 		}
 	}
 	if c.LastOnline() {
@@ -156,18 +158,6 @@ func (s *Service) online(user uint64) bool {
 	return s.rt.Presence != nil && s.rt.Presence.Online(user)
 }
 
-// resolve maps a user id a client sent to its account's id: one account can
-// have several ids when titles hash names differently.
-func resolve(ctx context.Context, st storage.Store, id uint64) uint64 {
-	if id == 0 {
-		return 0
-	}
-	if a, err := st.Account(ctx, id); err == nil {
-		return a.UserID
-	}
-	return id
-}
-
 // Handle answers lobby service 9.
 func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) []byte {
 	o := s.o
@@ -196,7 +186,10 @@ func (s *Service) Handle(ctx context.Context, c *service.Conn, t service.Task) [
 	// Tasks that name another player carry their id first.
 	var other uint64
 	if len(args) > 0 && args[0].Type == bitbuf.U64 {
-		other = resolve(ctx, st, args[0].Int)
+		if other, err = service.ResolveUser(ctx, st, args[0].Int); err != nil {
+			c.Log().Error("resolve friend id", "err", err)
+			return service.ErrorReply(t, 1)
+		}
 	}
 	note := func(to uint64, typ uint32) storage.Message {
 		return storage.Message{To: to, Type: typ, From: me, FromName: sess.Name}

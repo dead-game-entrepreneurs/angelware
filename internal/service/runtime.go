@@ -6,6 +6,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"sync"
@@ -133,6 +134,22 @@ func (c *Conn) Push(m storage.Message) {
 	if c.rt.Push != nil {
 		c.rt.Push(c, m)
 	}
+}
+
+// ResolveUser maps a user id a client sent to its account's own id: one account
+// can have several ids when titles hash names differently. Unknown ids pass.
+func ResolveUser(ctx context.Context, st storage.Accounts, id uint64) (uint64, error) {
+	if id == 0 {
+		return 0, nil
+	}
+	a, err := st.Account(ctx, id)
+	if errors.Is(err, storage.ErrNotFound) {
+		return id, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return a.UserID, nil
 }
 
 // Fields is a convenience for title codecs; the envelope stays in Task.

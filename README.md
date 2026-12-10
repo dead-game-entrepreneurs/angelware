@@ -259,7 +259,8 @@ Use the US disc (`SLUS-216.86`) with PCSX2 Sockets and the DNS redirects above.
 No PNACH is required. Accounts, unfiltered table browsing, friends, invitations,
 score-based leaderboards and offline-stat uploads are supported. Restrictive
 search filters remain unsupported. Accounts made in the other games sign in
-here too (see [Accounts and privacy](#accounts-and-privacy)).
+here too, apart from rare older accounts whose name differs from an older one
+only in letter case (see [shared accounts](docs/architecture.md#shared-accounts)).
 
 To accept a game invite, open Friends and select the inviting friend. Reopen
 that friend's options if they were already selected when the invite arrived;
@@ -312,7 +313,8 @@ WWE, OutRun, Family Feud, WSOP 2008 and Stacked can share one IPv4 and UDP
 Give every entry the same `bind` and `public_ip`. Family Feud, WSOP and Stacked use
 `"stun": { "share_transport_with": "svr2007" }`; OutRun uses
 `"stun": { "share_with": "svr2007" }` and retains its native peer transport.
-Auth, rooms, friends and lobby handlers remain game-scoped. WWE's peer hook only
+Rooms, invitations and lobby handlers remain game-scoped; accounts and friends are
+shared by every game. WWE's peer hook only
 rewrites packets bound to WWE room keys.
 
 The shared SDK transport accepts both discovery formats and replies in the client's
@@ -330,8 +332,8 @@ SDK routing policies need separate addresses/listeners. Ambiguous binds fail sta
 TCP auth/lobby routes by title ID and ticket. CoD BRO uses UDP 2273/2274 on the same IP.
 Behind NAT, forward the selected ports to the configured server bind address.
 
-Games that use account names and passwords share those credentials. Rooms, profiles, friends, mailbox, statistics,
-and uploaded files remain separate. Existing gameplay records migrate into `svr2007`; existing
+Games that use account names and passwords share those credentials, along with friends, friend requests, blocks
+and friend notifications. Rooms, game invitations, profiles, statistics and uploaded files remain separate. Existing gameplay records migrate into `svr2007`; existing
 credentials become unified accounts. Numbered migrations run transactionally under
 a database lock. Take a database backup before upgrading an existing installation; older binaries
 cannot use the new schema.
@@ -419,7 +421,9 @@ For hosted beta testing, [continuous packet capture and incident bundles](docs/b
 provide private, rotated PCAPs, debug logs, and task/reply timing using
 `compose.beta.yaml`. The default capture window is up to 72 hours within 8 GiB.
 
-Players create their account from any game's online menu, and it works in every game: friends, friend
+Players create their account from any game's online menu, and it works in every game (except, for an older
+account whose name differs from an older one only in letter case, in WSOP; see
+[shared accounts](docs/architecture.md#shared-accounts)): friends, friend
 requests and blocks follow the account everywhere, and friends see each other online whichever game they
 are in. Profiles, stats and leaderboards stay with each game. A new name must differ from existing ones by
 more than letter case.

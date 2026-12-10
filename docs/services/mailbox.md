@@ -10,10 +10,11 @@ who was offline sees them at their next login.
 | 4 | ack(u8, u64 message id) | — |
 | 6 | mark(u8, u64 message id, bool) | — |
 
-A message is u32 type, u64 timestamp, u64 id, u32 0, bool 0, u64 sender, sender
-name, then per type: friend request (1) an optional blob; invitation and its
-answers (5-7) the session id and an optional blob; friend message, online,
-offline (8-10) a blob. A push (gateway message 2) carries one message in the
+In the default codec (`DefaultFields`) a message is u32 type, u64 timestamp,
+u64 id, u32 0, bool 0, u64 sender, sender name, then per type: friend request
+(1) a u16 length, always written, and the blob only when it is non-zero;
+invitation and its answers (5-7) the session id blob, then the same u16 length
+and optional blob; friend message, online, offline (8-10) a blob. A push (gateway message 2) carries one message in the
 same encoding.
 
 ## Shared and per-title messages

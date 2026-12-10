@@ -4,7 +4,11 @@
 # The Debian Go image has cgo, so -race works here.
 set -eu
 cd "$(dirname "$0")/.."
-[ $# -gt 0 ] || set -- ./...
+# Default to ./... unless a package is named (any argument not starting with -;
+# so write a flag value with = , e.g. -run=TestX).
+packages=no
+for arg in "$@"; do case $arg in -*) ;; *) packages=yes ;; esac; done
+[ "$packages" = yes ] || set -- "$@" ./...
 pg_name="angelware-storage-test-$$"
 trap 'docker rm -f "$pg_name" >/dev/null 2>&1 || true' EXIT HUP INT TERM
 docker run --rm -d --name "$pg_name" -e POSTGRES_PASSWORD=angelware-test postgres:18 >/dev/null
