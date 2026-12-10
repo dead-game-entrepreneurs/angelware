@@ -268,7 +268,7 @@ direct path, physical consoles and EyeToy/video were not exercised by this test.
 ## Stats
 
 What the public [stats document](../../stats-api.md) reports for WSOP 2008:
-`players_online` (distinct accounts with a gateway connection) and each table's
+`players_online` (live gateway connections, one per connected client) and each table's
 `players` and `max_players` from the common slot fields (base serializer
 `0x341278`, used and maximum, public plus private; at least 1, the host) via
 `matchmaking.SlotCounts`. The thirteen game integers and the two after the name

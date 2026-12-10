@@ -165,8 +165,8 @@ other linked SDK services/query classes are not enabled.
 ## Stats
 
 What the public [stats document](../../stats-api.md) reports for Family Feud:
-`players_online` (distinct identities, guests included, with a gateway
-connection) and each room's `players` and `max_players` from the common slot
+`players_online` (live gateway connections, one per connected client; each
+guest sign-in is its own session) and each room's `players` and `max_players` from the common slot
 fields via `matchmaking.SlotCounts` (create setup `0x19be58` writes `2,1,0,0`:
 two seats, the host's taken). The two game integers (5 and 101 at create) have
 no established meaning, so `game_type` and `map` are `null` and `attributes` is

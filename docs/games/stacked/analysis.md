@@ -238,7 +238,7 @@ traffic; this does not establish forced-relay gameplay or background popup timin
 ## Stats
 
 What the public [stats document](../../stats-api.md) reports for Stacked:
-`players_online` (distinct accounts with a gateway connection) and each table's
+`players_online` (live gateway connections, one per connected client) and each table's
 `players` and `max_players` through `stacked.Describe`. The slot fields hold free
 and maximum seats (client code `0x20f340`; observed: a retail eight-seat table
 with its host seated advertised `7,0,8,0`), so `players` is maximum minus free

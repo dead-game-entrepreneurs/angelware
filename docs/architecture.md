@@ -72,8 +72,8 @@ a connection in its own title's encoding (`Conn.Push`). Matchmaking installs
 (`ANGELWARE_HTTP_BIND`, `ANGELWARE_HTTP_PORT`, 18100). It serves `/healthz`
 (which `angelware health` checks) and `GET /api/v1/stats`, the public
 [stats document](stats-api.md) every revival service shares. For each enabled
-title, in registration order, it reports the distinct players with a gateway
-connection to it (`Runtime.Online`, from presence) and its open matchmaking
+title, in registration order, it reports its live gateway connections, one
+per connected client (`Runtime.Online`, from presence) and its open matchmaking
 sessions as lobbies (`Runtime.Rooms`). A title supplies its rooms' game type,
 map and settings through matchmaking's `Describe` hook, so the shared code never
 interprets a title's fields. `title.Runtime.Activity` names the source when a

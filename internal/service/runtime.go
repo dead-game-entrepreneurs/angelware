@@ -103,7 +103,7 @@ type Room struct {
 	StartedAt time.Time
 }
 
-// Online counts the distinct players with a gateway connection to this title.
+// Online counts the live gateway connections to this title, one per client.
 func (r *Runtime) Online() int {
 	if r.Presence == nil {
 		return 0
@@ -244,7 +244,6 @@ func (p *Presence) count(rt *Runtime) int {
 		for _, c := range conns {
 			if c.rt == rt {
 				n++
-				break
 			}
 		}
 	}

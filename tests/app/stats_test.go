@@ -132,6 +132,8 @@ func TestStatsDocumentReportsEveryTitle(t *testing.T) {
 	count, _ := wweHost.Task(5, 1, 1, create(wwe)...).U32()
 	require.EqualValues(t, 1, count)
 	wweGuest.Task(8, 1, 4, titletest.U8(0)) // online without a room
+	// A second client on the same account is a second live session (stats-v1).
+	titletest.LoginGatewayFor(t, s, svr2007.TitleID, "stats-guest-bravo", "stats-guest-bravo-pw").Task(8, 1, 4, titletest.U8(0))
 
 	// OutRun: one game integer, host and lobby strings, thirteen criteria.
 	signup(outrun2006.TitleID, "outrun-charlie")
@@ -186,7 +188,7 @@ func TestStatsDocumentReportsEveryTitle(t *testing.T) {
 	require.Equal(t, []string{"svr2007", "outrun2006", "codbro", "familyfeud", "wsop2008", "stacked"}, slugs, "registration order")
 
 	w := game(t, doc, svr2007.Key)
-	require.Equal(t, 2, w.PlayersOnline)
+	require.Equal(t, 3, w.PlayersOnline, "one per connected client")
 	require.Equal(t, 1, w.PlayersInLobbies)
 	require.Len(t, w.Lobbies, 1)
 	l := w.Lobbies[0]
@@ -225,7 +227,7 @@ func TestStatsDocumentReportsEveryTitle(t *testing.T) {
 	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		_, doc = getStats(t, a)
 		w = game(t, doc, svr2007.Key)
-		if w.PlayersOnline == 1 && len(w.Lobbies) == 0 && w.PlayersInLobbies == 0 {
+		if w.PlayersOnline == 2 && len(w.Lobbies) == 0 && w.PlayersInLobbies == 0 {
 			break
 		}
 		require.True(t, time.Now().Before(deadline), "room outlived its host: %+v", w)

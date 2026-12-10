@@ -239,7 +239,7 @@ are in [stats.md](stats.md)). Rooms are matchmaking sessions; the hook is
 
 | Field | Value | Evidence |
 | --- | --- | --- |
-| `players_online` | distinct accounts with a WWE gateway connection | server state |
+| `players_online` | live WWE gateway connections, one per connected client | server state |
 | `players`, `max_players` | used and maximum slots, public plus private; at least 1, the host | client code: base serializer; observed: a retail host registered `2,0,0,0` (two public slots, none used), and the stock host reports two used native peers once a guest connects (`nativePeers`, `observer.go`) |
 | `game_type` | `"match type N"`: game field 9, raw | client code: serializer `0x27c90`; the menu's rule ids (any = 0..85, OMEN `0x8658`/`0x8760`) have no recovered names |
 | `map` | `"arena N"`: game field 2, raw | client code: field position only; arena names are not recovered |

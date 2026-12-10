@@ -260,7 +260,7 @@ claim that this retail sequence has completed.
 ## Stats
 
 What the public [stats document](../../stats-api.md) reports for OutRun:
-`players_online` (distinct accounts with an OutRun gateway connection) and each
+`players_online` (live OutRun gateway connections, one per connected client) and each
 room's `players` and `max_players` from the common slot fields (used and
 maximum, public plus private; at least 1, the host), via
 `matchmaking.SlotCounts`. Client code (serializer `0x121b80`) establishes only
