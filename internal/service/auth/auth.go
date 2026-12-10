@@ -254,6 +254,15 @@ func (s *Service) accountChange(ctx context.Context, log *slog.Logger, msgType u
 		return reply(statusFailed)
 	}
 	userID := acct.UserID
+	// Prove and change under the user lock, so the password checked is the one
+	// of the account changed: no deletion or re-registration can fall between.
+	// No login can issue a ticket between a deletion and its cleanup either.
+	unlock := s.Sessions.LockUser(userID)
+	defer unlock()
+	if acct, err = s.Store.Account(ctx, loginID); err != nil || acct.UserID != userID {
+		log.Info("account changed during account change", "type", msgType, "user", fmt.Sprintf("%016x", loginID))
+		return reply(statusFailed)
+	}
 	block, err := dwcrypto.Decrypt(acct.PasswordTiger, dwcrypto.SeedIV(seed), enc)
 	if err != nil || !bytes.Equal(block[:4], ticketMagic) {
 		log.Info("account change with wrong password", "type", msgType, "name", acct.Name)
@@ -266,10 +275,6 @@ func (s *Service) accountChange(ctx context.Context, log *slog.Logger, msgType u
 		log.Info("password changed", "name", acct.Name)
 		return reply(statusOK)
 	}
-	// Under the user lock no login can issue a ticket between the deletion
-	// and the cleanup, and no successor account can have logged in yet.
-	unlock := s.Sessions.LockUser(userID)
-	defer unlock()
 	if err := s.Store.DeleteAccount(ctx, userID); err != nil {
 		return frame.Frame{}, err
 	}
@@ -298,9 +303,15 @@ func (s *Service) login(ctx context.Context, log *slog.Logger, loginID uint64) (
 	if err == nil {
 		// Re-read under the user lock: a deletion finishes, cleanup included,
 		// before this login can issue a ticket, or starts after it.
-		unlock := s.Sessions.LockUser(acct.UserID)
+		locked := acct.UserID
+		unlock := s.Sessions.LockUser(locked)
 		defer unlock()
 		acct, err = s.Store.Account(ctx, loginID)
+		if err == nil && acct.UserID != locked {
+			// The login id moved to another account meanwhile; that one is not locked.
+			log.Info("login id changed account during login", "user", fmt.Sprintf("%016x", loginID))
+			return status(replyTicketKeyed, statusBadAccount), nil
+		}
 	}
 	switch {
 	case err == nil:

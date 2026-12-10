@@ -33,7 +33,11 @@ and title utilities (12). STUN discovery and the DemonWare relay run on UDP.
   its open gateway connections in every title, because its user id can be
   registered again. Login and deletion hold a per-user lock, so a login under
   way gets its ticket before the deletion (and loses it) or fails after it, and
-  the cleanup never reaches a successor account's login.
+  the cleanup never reaches a successor account's login. (In `open` auth mode,
+  which accepts any login without a password, a login for a deleted account
+  still gets a ticket as an unknown account, as any unknown id does there.)
+  Password changes and deletions check the password and change the account
+  under the same lock.
 - **Runtime**: one enabled title's lobby services. Handlers are registered by
   service number while the title is assembled; a task for a service nobody
   registered gets an error reply. Open and close hooks run in registration

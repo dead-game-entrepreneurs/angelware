@@ -184,7 +184,8 @@ func (s *Service) Fetch(ctx context.Context, c *service.Conn, offset, limit int)
 				}
 			}
 			if !requests[m.From] {
-				if err := st.ClearMessages(ctx, me, m.From, FriendRequest); err != nil {
+				// By id: a fresh request between the pair may have a new notification.
+				if err := st.Ack(ctx, me, m.ID); err != nil {
 					c.Log().Error("clear resolved proposal notification", "err", err)
 				}
 				continue
