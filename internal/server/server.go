@@ -19,10 +19,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/auth"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
 )
 
 // firstFrameTimeout bounds how long an idle connection may sit before speaking.

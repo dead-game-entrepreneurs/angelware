@@ -234,3 +234,15 @@ acknowledged, and disappeared from subsequent inbox fetches. A game invitation
 was then delivered, accepted and acknowledged, and the invited player joined
 the hosted table and started a game. The capture shows two-way direct UDP 4070
 traffic; this does not establish forced-relay gameplay or background popup timing.
+
+## Stats
+
+What the public [stats document](../../stats-api.md) reports for Stacked:
+`players_online` (live gateway connections, one per connected client) and each table's
+`players` and `max_players` through `stacked.Describe`. The slot fields hold free
+and maximum seats (client code `0x20f340`; observed: a retail eight-seat table
+with its host seated advertised `7,0,8,0`), so `players` is maximum minus free
+and `max_players` the maximum. Field 10 is the Quick Game flag and fields 7, 12
+and 31 are filter criteria (the search test treats 12 and 31 as stake fields, a
+candidate), but no player-facing meaning is established, so `game_type` and `map` are `null` and `attributes` is
+`{}`. The table name is never reported. `state` is always `waiting`.

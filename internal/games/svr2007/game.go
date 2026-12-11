@@ -3,15 +3,15 @@ package svr2007
 import (
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/game"
-	svrpeer "github.com/princebyyourlogic/angelware/internal/games/svr2007/peer"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service/friends"
-	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
-	"github.com/princebyyourlogic/angelware/internal/service/stats"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/game"
+	svrpeer "github.com/dead-game-entrepreneurs/angelware/internal/games/svr2007/peer"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/friends"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/mailbox"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stats"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 const Key = "svr2007"
@@ -23,7 +23,7 @@ type Settings struct {
 }
 
 func Definition() title.Definition {
-	return title.Definition{Info: game.Info{Key: Key, TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Direct, DiscoveryVersion: 2}, Build: Build}
+	return title.Definition{Info: game.Info{Key: Key, Name: "WWE SmackDown vs. Raw 2007", Platform: "PS2", TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Direct, DiscoveryVersion: 2}, Build: Build}
 }
 
 func Build(env title.Env) (title.Runtime, error) {
@@ -36,6 +36,7 @@ func Build(env title.Env) (title.Runtime, error) {
 	}
 	mm := matchmaking.New(env.Log)
 	mm.Search = Search
+	mm.Describe = Describe
 	mm.InspectConnectivity = InspectConnectivity
 	mm.Completed = func(before, after int) bool { return before < 2 && after == 2 }
 	lobby := title.Assemble(env, title.Lobby{

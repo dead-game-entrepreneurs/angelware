@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // Profiles, lobby service 8 (LBYM 0x6ce08..0x6d240, lobby tasks 0x0e..0x14):

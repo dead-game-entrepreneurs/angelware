@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
 )
 
 // 0x1365d8/0x136878: seven common fields, thirteen I32s, name[64], two I32s.

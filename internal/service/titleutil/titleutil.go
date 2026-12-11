@@ -4,8 +4,8 @@ package titleutil
 import (
 	"context"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
 )
 
 // Title utilities, lobby service 12 (senders LBYM 0x71430..0x71840, results

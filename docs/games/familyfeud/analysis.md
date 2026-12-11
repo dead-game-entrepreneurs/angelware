@@ -161,3 +161,13 @@ shared transport inherits its owner's mode. Both clients need a fresh boot after
 changing discovery topology, so cached endpoints do not bypass the intended test.
 The adapter registers only service 5 and the traced kind-2 public-open search;
 other linked SDK services/query classes are not enabled.
+
+## Stats
+
+What the public [stats document](../../stats-api.md) reports for Family Feud:
+`players_online` (live gateway connections, one per connected client; each
+guest sign-in is its own session) and each room's `players` and `max_players` from the common slot
+fields via `matchmaking.SlotCounts` (create setup `0x19be58` writes `2,1,0,0`:
+two seats, the host's taken). The two game integers (5 and 101 at create) have
+no established meaning, so `game_type` and `map` are `null` and `attributes` is
+`{}`. The session name is never reported. `state` is always `waiting`.

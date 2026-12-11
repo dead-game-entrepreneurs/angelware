@@ -15,7 +15,7 @@ is the requirement; emulator-only fixes are out of scope, and client patches
 | Path | Owns |
 | --- | --- |
 | `cmd/angelware` | Process entry point; `definitions` registers every title |
-| `internal/app` | Configuration (`ANGELWARE_*`, game JSON), building runtimes, listener validation, the login-id backfill at startup |
+| `internal/app` | Configuration (`ANGELWARE_*`, game JSON), building runtimes, listener validation, the login-id backfill at startup, the loopback HTTP listener (`/healthz`, the [stats document](docs/stats-api.md)) |
 | `internal/server` | The shared auth/lobby TCP port: first-frame classification, routing by title id and ticket |
 | `internal/service` | Framework: gateway connection and task envelope, sessions and tickets, `Runtime`, `Conn`, shared `Presence` |
 | `internal/service/<name>` | A shared service and its options or codec hooks (`auth`, `matchmaking`, `stats`, `mailbox`, `friends`, `files`, `titleutil`, `stun`) |
@@ -26,7 +26,7 @@ is the requirement; emulator-only fixes are out of scope, and client patches
 | `internal/storage` | Store interfaces, the PostgreSQL and memory stores, embedded migrations |
 | `tests/` | Public-API suites mirroring the source path; harnesses in `tests/support` |
 | `tools/`, `patches/`, `ops/` | Research scripts for your own discs and the publication audit, the OutRun PNACH, the beta capture service |
-| `deploy/` | `angelware-deploy`, the production deploy entrypoint |
+| `deploy/` | `angelware-deploy`, the production deploy entrypoint, and `bin/angelware` and `bin/backup` for the host |
 
 Shared behavior belongs in `internal/service/<name>`; title wire formats and
 policy belong in `internal/games/<key>`. A shared service never checks a
@@ -83,7 +83,9 @@ Keep handwritten code comments to about two lines; put protocol rationale in
 `docs/games/<key>/` and link to it. Update `.env.example`, `compose.yaml`, the
 example game JSON in `configs/`, the README, [ports](docs/ports.md) and
 [configuration](docs/deployment.md#configuration) together when a setting or port
-changes, and [connecting a game](docs/playing.md) when what a game supports or
+changes, the title's "Stats" section in `docs/games/<key>/` when its
+matchmaking `Describe` hook changes (the [stats document](docs/stats-api.md)
+never carries names or addresses), and [connecting a game](docs/playing.md) when what a game supports or
 its client setup changes. Keep the [architecture](docs/architecture.md) and
 [service pages](docs/services/README.md) current with the code.
 

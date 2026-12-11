@@ -40,6 +40,13 @@ if [[ ! -d $release ]]; then
 fi
 previous=$(readlink -f "$base/current")
 
+# A shared/.env from before the postgres profile has no COMPOSE_PROFILES line: keep the bundled
+# database for it. An explicit empty COMPOSE_PROFILES= (external database) is respected.
+if ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*=' "$base/shared/.env"; then
+  export COMPOSE_PROFILES=postgres
+  echo 'shared/.env sets no COMPOSE_PROFILES; using the bundled PostgreSQL (add COMPOSE_PROFILES=postgres)' >&2
+fi
+
 # shared/beta selects the beta overlay (debug log rotation and the capture service).
 compose() {
   local dir=$1
@@ -53,24 +60,32 @@ compose() {
 compose "$release" config --quiet
 docker build -t "angelware:$revision" "$release"
 [[ -e $base/shared/beta ]] && compose "$release" build capture
-# Migrations run at startup and cannot be undone by an older image, so take a dump of this
-# deployment's own before starting the new service. Only a first deployment (no release yet and no
-# database volume) has nothing to dump; a stopped PostgreSQL is started and dumped like a running one.
+# Migrations run at startup and cannot be undone by an older image, so dump the database the
+# candidate will migrate first: through the candidate's pg-client, which gets exactly angelware's
+# database URL. A bundled PostgreSQL is started (if stopped) from the deployed release's Compose
+# file, before any candidate change to it. Only a first deployment with the bundled database (no
+# release yet and no volume) has nothing to dump. `database` names the cluster and database.
+dbrelease=$release
+[[ -L $base/current ]] && dbrelease=$previous
+bundled=
+grep -qx postgres < <(compose "$release" config --services) && bundled=1
 predeploy=
-if [[ -L $base/current ]] || docker volume inspect angelware_postgres >/dev/null 2>&1; then
-  # Dump the database the deployed release uses, before any candidate change to PostgreSQL.
-  dbrelease=$release
-  [[ -L $base/current ]] && dbrelease=$previous
-  compose "$dbrelease" up -d --no-build --wait --wait-timeout 120 postgres
+database=
+if [[ -z $bundled || -L $base/current ]] || docker volume inspect angelware_postgres >/dev/null 2>&1; then
+  [[ -n $bundled ]] && compose "$dbrelease" up -d --no-build --wait --wait-timeout 120 postgres
   install -d -m 0700 "$base/backups"
   predeploy="$base/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)-${revision:0:12}"
   partial="$predeploy.partial"
   install -d -m 0700 "$partial"
-  compose "$dbrelease" exec -T postgres pg_dump -U angelware -d angelware -Fc > "$partial/angelware.dump"
-  compose "$dbrelease" exec -T postgres pg_restore --list < "$partial/angelware.dump" > /dev/null
+  client() { compose "$release" run --rm --no-deps -T pg-client "$@"; }
+  client sh -c 'exec pg_dump -d "$PGURL" -Fc' > "$partial/angelware.dump"
+  client pg_restore --list < "$partial/angelware.dump" > /dev/null
+  client sh -c 'exec psql -XAt -d "$PGURL" -c "select system_identifier, current_database() from pg_control_system()"' \
+    < /dev/null > "$partial/database"
+  database=$(cat "$partial/database")
   mv -- "$partial" "$predeploy"
   partial=
-  echo "Pre-deploy backup: $predeploy/angelware.dump"
+  echo "Pre-deploy backup: $predeploy/angelware.dump (database $database)"
 fi
 if running=$(docker inspect --format '{{.Image}}' angelware-angelware-1 2>/dev/null); then
   docker tag "$running" angelware:rollback
@@ -83,7 +98,8 @@ if ! compose "$release" up -d --no-build --wait --wait-timeout 120; then
     if ! compose "$previous" up -d --no-build --wait --wait-timeout 120; then
       echo "Rollback did not become healthy; if a migration ran, restore ${predeploy:-the pre-deploy dump}/angelware.dump" >&2
       if [[ -n $predeploy ]]; then
-        printf '%s/angelware.dump (deploying %s over %s)\n' "$predeploy" "$revision" "$(basename "$previous")" \
+        printf '%s/angelware.dump (deploying %s over %s; database %s)\n' "$predeploy" "$revision" \
+          "$(basename "$previous")" "$database" \
           > "$base/shared/recovery-required"
       fi
     fi

@@ -11,9 +11,10 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // Lobby service numbers: a task's gateway message type.
@@ -47,10 +48,12 @@ type Runtime struct {
 	SignedTaskStatus bool
 	// Push delivers one notification to a connection of this title right away.
 	// The mailbox service installs it; without one, pushes are dropped.
-	Push     func(*Conn, storage.Message)
-	handlers map[uint8]Handler
-	opened   []Hook
-	closed   []Hook
+	Push func(*Conn, storage.Message)
+	// ListRooms snapshots the title's open rooms; matchmaking installs it.
+	ListRooms func() []Room
+	handlers  map[uint8]Handler
+	opened    []Hook
+	closed    []Hook
 }
 
 // Register adds the handler for one lobby service.
@@ -84,6 +87,37 @@ func (r *Runtime) Handles(id uint8) bool { return r.handlers[id] != nil }
 // OnOpen and OnClose add hooks, run in registration order.
 func (r *Runtime) OnOpen(h Hook)  { r.opened = append(r.opened, h) }
 func (r *Runtime) OnClose(h Hook) { r.closed = append(r.closed, h) }
+
+// Room is one open room as the public stats document reports it: counts and
+// game settings only, never names, ids derived from names, or addresses.
+type Room struct {
+	ID         string
+	Players    int
+	MaxPlayers int // 0 when the title doesn't say
+	// GameType and Map are what players see in game, a raw value such as
+	// "arena 3" when the meaning is not established, or "" when unknown.
+	GameType, Map string
+	// Attributes are other settings: snake_case keys; string, number or bool values.
+	Attributes map[string]any
+	// StartedAt is when the match started, zero while the room is forming.
+	StartedAt time.Time
+}
+
+// Online counts the live gateway connections to this title, one per client.
+func (r *Runtime) Online() int {
+	if r.Presence == nil {
+		return 0
+	}
+	return r.Presence.count(r)
+}
+
+// Rooms snapshots the title's open rooms, or nil without matchmaking.
+func (r *Runtime) Rooms() []Room {
+	if r.ListRooms == nil {
+		return nil
+	}
+	return r.ListRooms()
+}
 
 // Conn is one player's gateway connection to one title.
 type Conn struct {
@@ -200,6 +234,20 @@ func (p *Presence) remove(c *Conn) bool {
 	}
 	p.conns[user] = list
 	return false
+}
+
+func (p *Presence) count(rt *Runtime) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := 0
+	for _, conns := range p.conns {
+		for _, c := range conns {
+			if c.rt == rt {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 // Online reports whether a player has a gateway connection to any title.

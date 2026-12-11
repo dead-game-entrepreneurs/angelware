@@ -3,10 +3,10 @@ package stacked
 import (
 	"errors"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/friends"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/friends"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // SDK senders 0x274010..0x2745c0 use combined answer operations and put

@@ -3,9 +3,9 @@ package stacked
 import (
 	"context"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/mailbox"
 )
 
 // 0x275430 and 0x277b30 consume signed list counts; MTT's 0x45cdb8

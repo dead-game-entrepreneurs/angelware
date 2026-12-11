@@ -256,3 +256,15 @@ Use fresh accounts and rooms in two isolated PCSX2 instances. Validate DNAS, sig
 bootstrap, hosting/search, joining, a complete race, post-race writes, leaderboard paging and a
 ghost upload/download. Capture DNS, TCP 3074 and UDP traffic. A protocol test passing is not a
 claim that this retail sequence has completed.
+
+## Stats
+
+What the public [stats document](../../stats-api.md) reports for OutRun:
+`players_online` (live OutRun gateway connections, one per connected client) and each
+room's `players` and `max_players` from the common slot fields (used and
+maximum, public plus private; at least 1, the host), via
+`matchmaking.SlotCounts`. Client code (serializer `0x121b80`) establishes only
+the layout of the game integer and the thirteen criteria, not what each one
+means to players, so `game_type` and `map` are `null` and `attributes`
+is `{}`. The host and lobby strings are never reported. `state` is always
+`waiting`: no race-start signal reaches the server.

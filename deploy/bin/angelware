@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# `docker compose` for the deployed release. Install as ~/angelware-service/bin/angelware;
+# docs/deployment.md#automatic-deployment describes the host layout.
+set -euo pipefail
+base=$(cd "$(dirname "$0")/.." && pwd)
+files=(-f "$base/current/compose.yaml")
+[[ -e $base/shared/beta ]] && files+=(-f "$base/current/compose.beta.yaml")
+# A shared/.env from before the postgres profile keeps the bundled database, as in the deploy script.
+grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PROFILES[[:space:]]*=' "$base/shared/.env" ||
+  export COMPOSE_PROFILES=postgres
+exec docker compose --project-name angelware --env-file "$base/shared/.env" \
+  "${files[@]}" -f "$base/shared/compose.local.yaml" "$@"

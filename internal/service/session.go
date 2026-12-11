@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
 )
 
 const (

@@ -13,9 +13,9 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/dwcrypto"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/dwcrypto"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
 )
 
 type diagnosticLog struct{ records chan map[string]any }

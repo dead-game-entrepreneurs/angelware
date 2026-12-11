@@ -5,9 +5,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // Stats, lobby service 4 (senders LBYM 0x6e2c8..0x6ecb8, lobby tasks 0x22..0x29

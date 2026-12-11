@@ -3,8 +3,8 @@ package outrun2006
 import (
 	"context"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
 )
 
 // This build uses service 8 as a query service, not WWE's profiles. During

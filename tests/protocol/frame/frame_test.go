@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
 )
 
 func TestMMP3RetailClientIntegrity(t *testing.T) {

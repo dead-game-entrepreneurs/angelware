@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
 )
 
 // 0x20f598/0x20fa60: seven common fields (33-byte CommonAddr), 25 U32s,
@@ -121,4 +121,13 @@ func Search(query []bitbuf.Field, rooms []matchmaking.Candidate) []matchmaking.C
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Order < out[j].Order })
 	return out[:min(len(out), int(query[1].Int), 35)]
+}
+
+// Describe reports a table for the public stats document. Slots hold free and
+// maximum seats (0x20f340, above); the game values' meanings are not recovered.
+func Describe(info []bitbuf.Field) service.Room {
+	if ValidateSession(info) != nil {
+		return service.Room{}
+	}
+	return service.Room{Players: int(info[5].Int - info[3].Int), MaxPlayers: int(info[5].Int)}
 }

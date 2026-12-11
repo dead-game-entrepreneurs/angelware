@@ -10,14 +10,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/games/familyfeud"
-	"github.com/princebyyourlogic/angelware/internal/games/outrun2006"
-	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/tests/support/titletest"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/familyfeud"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/outrun2006"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/svr2007"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/tests/support/titletest"
 )
 
 func familyRoom() []bitbuf.Field {

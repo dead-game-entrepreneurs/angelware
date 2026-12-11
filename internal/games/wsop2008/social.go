@@ -1,9 +1,9 @@
 package wsop2008
 
 import (
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/mailbox"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // MessageFields follows WSOP's registered notification factories. Invitation 5

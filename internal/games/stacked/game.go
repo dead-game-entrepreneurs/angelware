@@ -5,22 +5,22 @@ import (
 	"context"
 	"errors"
 
-	"github.com/princebyyourlogic/angelware/internal/game"
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/protocol/frame"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/service/mailbox"
-	"github.com/princebyyourlogic/angelware/internal/service/matchmaking"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/game"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/frame"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/mailbox"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/matchmaking"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 const Key = "stacked"
 const TitleID uint32 = 302
 
 func Definition() title.Definition {
-	return title.Definition{Info: game.Info{Key: Key, TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Adaptive, DiscoveryVersion: 1}, Build: Build}
+	return title.Definition{Info: game.Info{Key: Key, Name: "Stacked with Daniel Negreanu", Platform: "PS2", TitleIDs: []uint32{TitleID}, TCPPort: 3074, STUNPort: 3074, AltPort: 3075, Mode: stun.Adaptive, DiscoveryVersion: 1}, Build: Build}
 }
 
 func Build(env title.Env) (title.Runtime, error) {
@@ -32,6 +32,7 @@ func Build(env title.Env) (title.Runtime, error) {
 	mm.MaxResults = 35
 	mm.Validate = ValidateSession
 	mm.Search = Search
+	mm.Describe = Describe
 	mm.EncodeReply = matchmakingReply
 	lobby := title.Assemble(env, title.Lobby{
 		Matchmaking:      mm,

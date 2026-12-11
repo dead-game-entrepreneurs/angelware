@@ -3,9 +3,9 @@ package wsop2008
 import (
 	"fmt"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service/stats"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stats"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // SLUS-216.86 0x1fa960/0x1fa980 delegate to the SDK's score-only codecs

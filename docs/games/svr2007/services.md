@@ -230,3 +230,24 @@ hidden. Results are ordered by rank distance, then age, at most 20. Type 3 only 
 7. **Matchmaking filters**: honour the ranked flag, session mode and rank window in searches.
 8. Later: storage (service 10), title utilities (service 12: accept every string), services 3 and 11 if the
    game ever calls them.
+
+## Stats
+
+What the public [stats document](../../stats-api.md) reports for WWE (leaderboards
+are in [stats.md](stats.md)). Rooms are matchmaking sessions; the hook is
+`svr2007.Describe` (`internal/games/svr2007/rooms.go`).
+
+| Field | Value | Evidence |
+| --- | --- | --- |
+| `players_online` | live WWE gateway connections, one per connected client | server state |
+| `players`, `max_players` | used and maximum slots, public plus private; at least 1, the host | client code: base serializer; observed: a retail host registered `2,0,0,0` (two public slots, none used), and the stock host reports two used native peers once a guest connects (`nativePeers`, `observer.go`) |
+| `game_type` | `"match type N"`: game field 9, raw | client code: serializer `0x27c90`; the menu's rule ids (any = 0..85, OMEN `0x8658`/`0x8760`) have no recovered names |
+| `map` | `"arena N"`: game field 2, raw | client code: field position only; arena names are not recovered |
+| `attributes.ranked` | game field 0 is nonzero | client code: search type 1/2 selects ranked/unranked against this field |
+| `attributes.entrances` | game field 7 is nonzero | client code: the entrance filter's yes/no (`IncEntranceExist`) is matched against it |
+| `attributes.created_superstars` | game field 3 is nonzero | client code: the CAS filter (`IncCasExist`) is matched against it |
+| `state`, `started_at` | always `waiting`, `null` | no match-start signal reaches the server: matches run over the game's own netcode |
+
+Never reported: the room name (field 1), the host's user id (17), the superstar
+name (19) and the country and rank fields. Candidates for later: decode the
+match type and arena ids to menu names from OMEN's tables.

@@ -27,10 +27,22 @@ searchers unchanged except for the id and key the server assigned.
 | `MaxResults` | 20 | search result cap |
 | `Disclosed`, `Removed` | none | a title's native peer transport admits viewers of a room (OutRun's relay) |
 | `InspectConnectivity`, `Completed`, `ObserveConnectivity` | none | WWE's two-player direct-completion observer |
+| `Describe` | `SlotCounts` | a room's players, capacity, game type, map and settings for the [stats document](../stats-api.md); never names |
 
 `Install(rt)` registers service 5 and a close hook that drops the host's
-sessions. Rooms are per title even on a shared listener.
+sessions, and installs `Runtime.ListRooms`. Rooms are per title even on a shared
+listener.
+
+`Rooms()` snapshots the open sessions under the matchmaking lock, oldest first,
+for the stats document. Each room's id is its creation counter, and it counts
+at least one player, its host, since a session lives only while the host is
+connected (WWE hosts register with zero used slots). `SlotCounts` reads players
+and capacity from the common slot fields (public plus private, used and
+maximum); a title whose slots mean something else (Stacked: free and maximum
+seats) or that decodes its game fields supplies its own `Describe`. Each title's
+"Stats" section in `docs/games/<key>/` lists what it reports.
 
 Tests: `internal/service/matchmaking` (observer, in-package),
 `tests/games/<key>` (each title's search policy and room lifecycle),
-`tests/server` (rooms stay in their title for a shared account).
+`tests/server` (rooms stay in their title for a shared account), `tests/app`
+(every title's rooms in the stats document).

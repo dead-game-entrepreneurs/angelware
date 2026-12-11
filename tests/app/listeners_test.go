@@ -11,13 +11,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/princebyyourlogic/angelware/internal/app"
-	"github.com/princebyyourlogic/angelware/internal/games/familyfeud"
-	"github.com/princebyyourlogic/angelware/internal/games/outrun2006"
-	"github.com/princebyyourlogic/angelware/internal/games/svr2007"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
-	"github.com/princebyyourlogic/angelware/internal/storage"
-	"github.com/princebyyourlogic/angelware/internal/title"
+	"github.com/dead-game-entrepreneurs/angelware/internal/app"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/familyfeud"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/outrun2006"
+	"github.com/dead-game-entrepreneurs/angelware/internal/games/svr2007"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/title"
 )
 
 func availablePort(t *testing.T) int {

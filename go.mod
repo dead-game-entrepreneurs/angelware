@@ -1,10 +1,11 @@
-module github.com/princebyyourlogic/angelware
+module github.com/dead-game-entrepreneurs/angelware
 
 go 1.27.4
 
 require (
 	github.com/cxmcc/tiger v0.0.0-20170524142333-bde35e2713d7
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.11.1
 )
 

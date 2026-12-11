@@ -10,9 +10,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/princebyyourlogic/angelware/internal/protocol/bitbuf"
-	"github.com/princebyyourlogic/angelware/internal/service"
-	"github.com/princebyyourlogic/angelware/internal/storage"
+	"github.com/dead-game-entrepreneurs/angelware/internal/protocol/bitbuf"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service"
+	"github.com/dead-game-entrepreneurs/angelware/internal/storage"
 )
 
 // Mailbox, lobby service 6 (senders LBYM 0x69d68..0x6a198, lobby tasks 0x2c..0x2f).

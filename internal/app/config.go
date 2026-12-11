@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 
-	"github.com/princebyyourlogic/angelware/internal/service/auth"
-	"github.com/princebyyourlogic/angelware/internal/service/stun"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/auth"
+	"github.com/dead-game-entrepreneurs/angelware/internal/service/stun"
 )
 
 type Config struct {
@@ -15,6 +16,10 @@ type Config struct {
 	AuthMode    auth.Mode    `json:"auth_mode"`
 	LogLevel    string       `json:"log_level"`
 	Games       []GameConfig `json:"games"`
+	// HTTPBind and HTTPPort place the loopback HTTP listener (/healthz and
+	// /api/v1/stats); they come from the environment, and port 0 disables it.
+	HTTPBind string `json:"-"`
+	HTTPPort int    `json:"-"`
 }
 type GameConfig struct {
 	Game     string          `json:"game"`
@@ -39,6 +44,18 @@ type Connectivity struct {
 }
 
 func LoadConfig() (Config, error) {
+	c, err := loadConfig()
+	if err != nil {
+		return c, err
+	}
+	c.HTTPBind = env("ANGELWARE_HTTP_BIND", "127.0.0.1")
+	if c.HTTPPort, err = strconv.Atoi(env("ANGELWARE_HTTP_PORT", "18100")); err != nil {
+		return c, fmt.Errorf("ANGELWARE_HTTP_PORT: %w", err)
+	}
+	return c, nil
+}
+
+func loadConfig() (Config, error) {
 	path := os.Getenv("ANGELWARE_CONFIG")
 	if path == "" {
 		return legacy()
